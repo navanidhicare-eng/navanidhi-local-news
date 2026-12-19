@@ -95,41 +95,69 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.all(16),
-                          child: Text(
-                            'లోపం: ${newsProvider.errorMessage}',
-                            textAlign: TextAlign.center,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'లోపం: ${newsProvider.errorMessage}',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 12),
+                              ElevatedButton.icon(
+                                onPressed: () {
+                                  newsProvider.refreshNews();
+                                  adsProvider.refreshFeedAds();
+                                },
+                                icon: const Icon(Icons.refresh),
+                                label: const Text('Retry'),
+                              ),
+                            ],
                           ),
                         ),
                       )
-                    : feedItems.isEmpty
-                        ? const Center(
-                            child: Text(
-                              'ఈ మండలంలో ప్రస్తుతం వార్తలు లేవు.',
-                              style: TextStyle(fontSize: 16),
-                            ),
-                          )
-                        : ListView.builder(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            itemCount: feedItems.length,
-                            itemBuilder: (context, index) {
-                              final item = feedItems[index];
-                              if (item is NewsPost) {
-                                return NewsCard(
-                                  post: item,
-                                  onOpenSharedView: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => SharedNewsViewScreen(
-                                          highlightedPostId: item.postId,
-                                        ),
-                                      ),
+                    : RefreshIndicator(
+                        onRefresh: () async {
+                          await Future.wait([
+                            newsProvider.refreshNews(),
+                            adsProvider.refreshFeedAds(),
+                          ]);
+                        },
+                        child: feedItems.isEmpty
+                            ? ListView(
+                                children: const [
+                                  SizedBox(height: 140),
+                                  Center(
+                                    child: Text(
+                                      'ఈ మండలంలో ప్రస్తుతం వార్తలు లేవు.',
+                                      style: TextStyle(fontSize: 16),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : ListView.builder(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                itemCount: feedItems.length,
+                                itemBuilder: (context, index) {
+                                  final item = feedItems[index];
+                                  if (item is NewsPost) {
+                                    return NewsCard(
+                                      post: item,
+                                      onOpenSharedView: () {
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                SharedNewsViewScreen(
+                                              highlightedPostId: item.postId,
+                                            ),
+                                          ),
+                                        );
+                                      },
                                     );
-                                  },
-                                );
-                              }
-                              return AdBannerCard(ad: item as AdModel);
-                            },
-                          ),
+                                  }
+                                  return AdBannerCard(ad: item as AdModel);
+                                },
+                              ),
+                      ),
           ),
         ],
       ),

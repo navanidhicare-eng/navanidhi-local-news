@@ -1,12 +1,42 @@
+import 'dart:collection';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+
+final LinkedHashMap<String, Uint8List> _decodedDataUriCache =
+    LinkedHashMap<String, Uint8List>();
+
+Uint8List? _decodeDataUriCached(String url) {
+  final cached = _decodedDataUriCache[url];
+  if (cached != null) return cached;
+
+  Uint8List? bytes;
+  final commaIndex = url.indexOf(',');
+  if (commaIndex != -1 && url.substring(0, commaIndex).contains(';base64')) {
+    try {
+      bytes = base64Decode(url.substring(commaIndex + 1).trim());
+    } catch (_) {
+      bytes = null;
+    }
+  }
+  bytes ??= Uri.tryParse(url)?.data?.contentAsBytes();
+
+  if (bytes != null && bytes.isNotEmpty) {
+    if (_decodedDataUriCache.length >= 60) {
+      _decodedDataUriCache.remove(_decodedDataUriCache.keys.first);
+    }
+    _decodedDataUriCache[url] = bytes;
+  }
+  return bytes;
+}
 
 /// Returns an [ImageProvider] that supports both `data:` URIs (Android/iOS/Web)
 /// and standard `http://` / `https://` URLs.
 ImageProvider? smartImageProvider(String url) {
   if (url.isEmpty) return null;
   if (url.startsWith('data:')) {
-    final bytes = Uri.tryParse(url)?.data?.contentAsBytes();
+    final bytes = _decodeDataUriCached(url);
     if (bytes != null && bytes.isNotEmpty) {
       return MemoryImage(bytes);
     }
@@ -15,7 +45,7 @@ ImageProvider? smartImageProvider(String url) {
   return NetworkImage(url);
 }
 
-/// Renders either an in-memory decoded image for `data:` URIs (needed on
+/// Renders either a cached in-memory image for `data:` URIs (needed on
 /// Android/iOS where `Image.network` does not support `data:` scheme) or a
 /// standard `Image.network` for HTTP/HTTPS URLs.
 class SmartNetworkImage extends StatelessWidget {
@@ -48,7 +78,7 @@ class SmartNetworkImage extends StatelessWidget {
     if (imageUrl.isEmpty) return _defaultFallback();
 
     if (imageUrl.startsWith('data:')) {
-      final Uint8List? bytes = Uri.tryParse(imageUrl)?.data?.contentAsBytes();
+      final bytes = _decodeDataUriCached(imageUrl);
       if (bytes == null || bytes.isEmpty) {
         return _defaultFallback();
       }
