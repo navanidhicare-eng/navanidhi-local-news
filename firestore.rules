@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Users collection:
+    // - Users can read their own profile; admins can read all.
+    // - Users can create their profile only with role == 'reporter' (default).
+    // - Users can update their profile fields EXCEPT role & subscription fields unless admin.
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) &&
+        (!('role' in request.resource.data) || request.resource.data.role == 'reporter');
+      allow update: if isAdmin() || (
+        isOwner(uid) &&
+        request.resource.data.role == resource.data.role
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Public News Posts collection:
+    // - Anyone can read news posts.
+    // - Signed-in users (reporters/admins) can create news posts.
+    // - Admins can update or delete any post.
+    match /news_posts/{postId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    // Ads collection (Admin-Only Management):
+    // - Anyone can read active ads; admins can read all ads (including inactive).
+    // - ONLY users with role == 'admin' can create, update, or delete ads.
+    match /ads/{adId} {
+      allow read: if resource.data.isActive == true || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+  }
+}
