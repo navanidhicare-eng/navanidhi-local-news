@@ -84,6 +84,13 @@ class NewsShareHelper {
     final overlay = Overlay.maybeOf(context);
     if (overlay == null) return null;
 
+    if (imageBytes != null && imageBytes.isNotEmpty) {
+      try {
+        await precacheImage(MemoryImage(imageBytes), context);
+      } catch (_) {}
+    }
+    if (!context.mounted) return null;
+
     final boundaryKey = GlobalKey();
     final entry = OverlayEntry(
       builder: (_) => Positioned(
@@ -111,7 +118,7 @@ class NewsShareHelper {
     overlay.insert(entry);
     try {
       await WidgetsBinding.instance.endOfFrame;
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await WidgetsBinding.instance.endOfFrame;
       final boundary = boundaryKey.currentContext?.findRenderObject()
           as RenderRepaintBoundary?;
       if (boundary == null) return null;

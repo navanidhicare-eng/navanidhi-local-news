@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'smart_network_image.dart';
+
 class NewsPosterCard extends StatelessWidget {
   final String headline;
   final String bodyText;
@@ -37,14 +39,9 @@ class NewsPosterCard extends StatelessWidget {
     if (imageBytes != null) {
       photoWidget = Image.memory(imageBytes!, fit: BoxFit.cover);
     } else if (imageUrl != null && imageUrl!.isNotEmpty) {
-      photoWidget = Image.network(
-        imageUrl!,
+      photoWidget = SmartNetworkImage(
+        imageUrl: imageUrl!,
         fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => Container(
-          color: Colors.grey.shade200,
-          alignment: Alignment.center,
-          child: const Icon(Icons.image_not_supported, size: 36),
-        ),
       );
     } else {
       photoWidget = InkWell(
@@ -187,7 +184,7 @@ class NewsPosterCard extends StatelessWidget {
                   backgroundColor: Colors.white.withValues(alpha: 0.25),
                   backgroundImage: (reporterPhotoUrl != null &&
                           reporterPhotoUrl!.isNotEmpty)
-                      ? NetworkImage(reporterPhotoUrl!)
+                      ? smartImageProvider(reporterPhotoUrl!)
                       : null,
                   child: (reporterPhotoUrl == null || reporterPhotoUrl!.isEmpty)
                       ? const Icon(Icons.person, color: Colors.white, size: 26)

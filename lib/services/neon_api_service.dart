@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/constants/app_constants.dart';
+import '../core/utils/image_compress_helper.dart';
 import '../models/ad_model.dart';
 import '../models/location_item.dart';
 import '../models/news_post.dart';
@@ -135,7 +136,7 @@ class NeonApiService {
     Uint8List? newPhotoBytes,
   }) async {
     final photoUrl = newPhotoBytes != null
-        ? Uri.dataFromBytes(newPhotoBytes, mimeType: 'image/jpeg').toString()
+        ? await ImageCompressHelper.compressToDataUri(newPhotoBytes)
         : null;
     final res = await http.put(
       Uri.parse('$baseUrl/auth/profile'),
@@ -184,8 +185,7 @@ class NeonApiService {
     required String reporterName,
     required String reporterPhone,
   }) async {
-    final imageUrl =
-        Uri.dataFromBytes(imageBytes, mimeType: 'image/jpeg').toString();
+    final imageUrl = await ImageCompressHelper.compressToDataUri(imageBytes);
     final res = await http.post(
       Uri.parse('$baseUrl/news'),
       headers: _headers(withAuth: true),
@@ -231,7 +231,7 @@ class NeonApiService {
     required bool isActive,
   }) async {
     final imageUrl =
-        Uri.dataFromBytes(bannerImageBytes, mimeType: 'image/jpeg').toString();
+        await ImageCompressHelper.compressToDataUri(bannerImageBytes);
     final res = await http.post(
       Uri.parse('$baseUrl/admin/ads'),
       headers: _headers(withAuth: true),

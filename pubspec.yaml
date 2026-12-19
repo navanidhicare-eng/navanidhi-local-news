@@ -49,6 +49,7 @@ dependencies:
   gal: ^3.0.2
   intl: ^0.20.3
   http: ^1.7.0
+  image: ^3.3.0
 
 dev_dependencies:
   flutter_test:

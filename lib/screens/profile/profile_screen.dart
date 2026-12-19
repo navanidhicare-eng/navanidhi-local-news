@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
+import '../../widgets/smart_network_image.dart';
 import 'login_screen.dart';
 import 'subscription_screen.dart';
 
@@ -140,9 +141,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     backgroundColor: const Color(0xFF1E293B),
                     backgroundImage: _pickedPhotoBytes != null
                         ? MemoryImage(_pickedPhotoBytes!)
-                        : (user.photoUrl.isNotEmpty
-                            ? NetworkImage(user.photoUrl) as ImageProvider
-                            : null),
+                        : smartImageProvider(user.photoUrl),
                     child: (_pickedPhotoBytes == null && user.photoUrl.isEmpty)
                         ? const Icon(Icons.person, size: 40, color: Colors.white)
                         : null,

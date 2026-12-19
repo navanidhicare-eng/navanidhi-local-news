@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/ad_model.dart';
+import 'smart_network_image.dart';
 
 class AdBannerCard extends StatelessWidget {
   final AdModel ad;
@@ -80,14 +81,9 @@ class AdBannerCard extends StatelessWidget {
                             ],
                           ),
                         )
-                      : Image.network(
-                          ad.imageUrl,
+                      : SmartNetworkImage(
+                          imageUrl: ad.imageUrl,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Container(
-                            color: Colors.grey.shade200,
-                            alignment: Alignment.center,
-                            child: const Icon(Icons.broken_image, size: 40),
-                          ),
                         ),
                 ),
                 Positioned(

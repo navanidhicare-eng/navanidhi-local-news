@@ -8,6 +8,7 @@ import '../../core/utils/screen_security.dart';
 import '../../models/news_post.dart';
 import '../../providers/ads_provider.dart';
 import '../../widgets/ad_banner_card.dart';
+import '../../widgets/smart_network_image.dart';
 
 class NewsDetailScreen extends StatefulWidget {
   final NewsPost post;
@@ -69,14 +70,9 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
               if (post.imageUrl.isNotEmpty)
                 AspectRatio(
                   aspectRatio: 16 / 9,
-                  child: Image.network(
-                    post.imageUrl,
+                  child: SmartNetworkImage(
+                    imageUrl: post.imageUrl,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => Container(
-                      color: Colors.grey.shade200,
-                      alignment: Alignment.center,
-                      child: const Icon(Icons.image_not_supported, size: 48),
-                    ),
                   ),
                 ),
               Padding(
