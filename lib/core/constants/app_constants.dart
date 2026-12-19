@@ -44,7 +44,7 @@ class AppConstants {
   static const int adInsertInterval = 4;
 
   // Public web base URL for shared news links (used on mobile when sharing)
-  static const String publicWebBaseUrl = 'https://telugunews.app';
+  static const String publicWebBaseUrl = 'https://web-gilt-seven-ao4wqrxv2v.vercel.app';
 
   // Live Neon Functions API Base URL
   static const String neonApiBaseUrl =
