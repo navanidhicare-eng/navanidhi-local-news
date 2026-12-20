@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/editorial_theme.dart';
+import '../../core/utils/kyc_validator.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
 import 'legal_document_screen.dart';
@@ -89,26 +90,51 @@ class _RegistrationScreenState extends State<RegistrationScreen>
   Future<void> _pickImage({
     required ImageSource source,
     required ValueChanged<Uint8List> onPicked,
+    bool cameraOnly = false,
+    Future<KycValidationResult> Function(Uint8List)? validator,
   }) async {
+    XFile? picked;
     try {
-      final picked = await ImagePicker().pickImage(
+      picked = await ImagePicker().pickImage(
         source: source,
+        preferredCameraDevice:
+            source == ImageSource.camera ? CameraDevice.front : CameraDevice.rear,
+        maxWidth: 1280,
+        maxHeight: 1280,
         imageQuality: 85,
       );
-      if (picked != null) {
-        final bytes = await picked.readAsBytes();
-        setState(() => onPicked(bytes));
-      }
     } catch (_) {
-      final picked = await ImagePicker().pickImage(
+      if (cameraOnly && !kIsWeb) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('లైవ్ సెల్ఫీ కోసం కెమెరా అనుమతి అవసరం.'),
+          ),
+        );
+        return;
+      }
+      picked = await ImagePicker().pickImage(
         source: ImageSource.gallery,
+        maxWidth: 1280,
+        maxHeight: 1280,
         imageQuality: 85,
       );
-      if (picked != null) {
-        final bytes = await picked.readAsBytes();
-        setState(() => onPicked(bytes));
+    }
+
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (validator != null) {
+      final result = await validator(bytes);
+      if (!mounted) return;
+      if (!result.valid) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(result.message)),
+        );
+        return;
       }
     }
+    if (!mounted) return;
+    setState(() => onPicked(bytes));
   }
 
   Future<void> _startCashfreePayment(String district, String mandal) async {
@@ -802,6 +828,8 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                                 circularPreview: true,
                                 onTap: () => _pickImage(
                                   source: ImageSource.camera,
+                                  cameraOnly: true,
+                                  validator: KycValidator.validateLiveSelfie,
                                   onPicked: (b) => _livePhotoBytes = b,
                                 ),
                               ),
@@ -814,6 +842,11 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                                 bytes: _aadharFrontBytes,
                                 onTap: () => _pickImage(
                                   source: ImageSource.gallery,
+                                  validator: (b) =>
+                                      KycValidator.validateAadhaarFront(
+                                    b,
+                                    enteredName: _nameController.text.trim(),
+                                  ),
                                   onPicked: (b) => _aadharFrontBytes = b,
                                 ),
                               ),
@@ -826,6 +859,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                                 bytes: _aadharBackBytes,
                                 onTap: () => _pickImage(
                                   source: ImageSource.gallery,
+                                  validator: KycValidator.validateAadhaarBack,
                                   onPicked: (b) => _aadharBackBytes = b,
                                 ),
                               ),
@@ -1118,7 +1152,11 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                           ],
                         ),
                       const SizedBox(height: 10),
-                      CheckboxListTile(
+                      Material(
+                        color: Colors.transparent,
+                        child: Column(
+                          children: [
+                            CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
                         controlAffinity: ListTileControlAffinity.leading,
                         activeColor: EditorialColors.breakingCrimson,
@@ -1176,6 +1214,9 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                               ],
                             ),
                           ),
+                        ),
+                      ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 12),

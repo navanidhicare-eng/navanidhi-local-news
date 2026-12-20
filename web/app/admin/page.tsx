@@ -189,6 +189,15 @@ export default function AdminDashboardPage() {
     () => Array.from(new Set(locations.map((l) => l.mandal))),
     [locations]
   );
+  const groupedLocations = useMemo(() => {
+    const map = new Map<string, LocationItem[]>();
+    for (const loc of locations) {
+      const list = map.get(loc.district) || [];
+      list.push(loc);
+      map.set(loc.district, list);
+    }
+    return Array.from(map.entries());
+  }, [locations]);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -950,31 +959,106 @@ export default function AdminDashboardPage() {
               {locMsg && <p className="text-xs text-green-400">{locMsg}</p>}
             </div>
 
-            <div className="rounded-xl bg-[#162032] border border-[#24324a] p-5">
-              <h2 className="text-base font-bold text-[#facc15] mb-3">
-                Configured Locations
-              </h2>
-              {locations.map((l) => (
-                <div
-                  key={l.id}
-                  className="py-2.5 border-b border-slate-800 flex justify-between items-center text-sm"
-                >
-                  <span>
-                    <strong>{l.mandal}</strong>{" "}
-                    <span className="text-slate-400 text-xs">({l.district})</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await api(`/admin/locations/${l.id}`, { method: "DELETE" });
-                      await loadAll(token);
-                    }}
-                    className="px-3 py-1 rounded bg-red-600 text-xs font-bold"
+            <div className="rounded-xl bg-[#162032] border border-[#24324a] p-5 flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-[#facc15]">
+                  Districts &amp; Mandals Hierarchy ({groupedLocations.length} Districts •{" "}
+                  {locations.length} Mandals)
+                </h2>
+                <span className="text-xs text-slate-400">
+                  1 Public Reporter / Mandal • Unlimited Poster Makers
+                </span>
+              </div>
+
+              {groupedLocations.map(([districtName, mandalItems]) => {
+                const assignedCount = mandalItems.filter((l) =>
+                  reporters.some(
+                    (r) =>
+                      r.district === l.district &&
+                      r.mandal === l.mandal &&
+                      r.accountType !== "poster_maker" &&
+                      r.approvalStatus !== "rejected"
+                  )
+                ).length;
+
+                return (
+                  <details
+                    key={districtName}
+                    className="rounded-lg bg-[#0f172a] border border-slate-800 overflow-hidden"
                   >
-                    Delete
-                  </button>
-                </div>
-              ))}
+                    <summary className="px-4 py-3 cursor-pointer flex flex-wrap items-center justify-between gap-2 hover:bg-[#1e293b]/50 select-none">
+                      <span className="font-bold text-sm text-white">
+                        {districtName}
+                      </span>
+                      <span className="flex items-center gap-2 text-xs">
+                        <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+                          {mandalItems.length} Mandals
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-amber-900/50 text-amber-300">
+                          {assignedCount} Assigned
+                        </span>
+                      </span>
+                    </summary>
+
+                    <div className="border-t border-slate-800 divide-y divide-slate-800/70">
+                      {mandalItems.map((l) => {
+                        const assignedReporter = reporters.find(
+                          (r) =>
+                            r.district === l.district &&
+                            r.mandal === l.mandal &&
+                            r.accountType !== "poster_maker" &&
+                            r.approvalStatus !== "rejected"
+                        );
+                        const posterMakerCount = reporters.filter(
+                          (r) =>
+                            r.district === l.district &&
+                            r.mandal === l.mandal &&
+                            r.accountType === "poster_maker"
+                        ).length;
+
+                        return (
+                          <div
+                            key={l.id}
+                            className="px-4 py-2.5 flex flex-wrap justify-between items-center gap-2 text-sm"
+                          >
+                            <div className="flex flex-wrap items-center gap-2">
+                              <strong className="text-slate-100">{l.mandal}</strong>
+                              {assignedReporter ? (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-900/60 text-amber-200 text-[11px] font-semibold">
+                                  Reporter: {assignedReporter.name} (
+                                  {assignedReporter.approvalStatus})
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-900/50 text-emerald-300 text-[11px] font-semibold">
+                                  Open for Reporter
+                                </span>
+                              )}
+                              {posterMakerCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-sky-900/50 text-sky-300 text-[11px]">
+                                  {posterMakerCount} Poster Maker
+                                  {posterMakerCount > 1 ? "s" : ""}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await api(`/admin/locations/${l.id}`, {
+                                  method: "DELETE",
+                                });
+                                await loadAll(token);
+                              }}
+                              className="px-3 py-1 rounded bg-red-600/90 hover:bg-red-600 text-xs font-bold"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </details>
+                );
+              })}
             </div>
           </div>
         )}
