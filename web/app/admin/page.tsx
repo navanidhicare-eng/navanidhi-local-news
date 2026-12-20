@@ -231,7 +231,10 @@ export default function AdminDashboardPage() {
   const [reporters, setReporters] = useState<ReporterItem[]>([]);
   const [approvingUid, setApprovingUid] = useState<string | null>(null);
   const [reporterFilter, setReporterFilter] = useState<ReporterFilter>("all");
+  const [reporterDistrictFilter, setReporterDistrictFilter] = useState("All");
+  const [reporterMandalFilter, setReporterMandalFilter] = useState("All");
   const [reporterQuery, setReporterQuery] = useState("");
+  const [selectedReporterUid, setSelectedReporterUid] = useState<string | null>(null);
   const [ads, setAds] = useState<AdItem[]>([]);
   const [locations, setLocations] = useState<LocationItem[]>([]);
   const [locationQuery, setLocationQuery] = useState("");
@@ -350,11 +353,25 @@ export default function AdminDashboardPage() {
     [reporters]
   );
 
+  const reporterMandalOptions = useMemo(() => {
+    const filtered =
+      reporterDistrictFilter === "All"
+        ? locations
+        : locations.filter((l) => l.district === reporterDistrictFilter);
+    return Array.from(new Set(filtered.map((l) => l.mandal)));
+  }, [locations, reporterDistrictFilter]);
+
   const filteredReporters = useMemo(() => {
     const q = reporterQuery.trim().toLowerCase();
     return reporters.filter((r) => {
       const status = (r.approvalStatus || "pending").toLowerCase();
       if (reporterFilter !== "all" && status !== reporterFilter) return false;
+      if (reporterDistrictFilter !== "All" && r.district !== reporterDistrictFilter) {
+        return false;
+      }
+      if (reporterMandalFilter !== "All" && r.mandal !== reporterMandalFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         r.name.toLowerCase().includes(q) ||
@@ -364,7 +381,18 @@ export default function AdminDashboardPage() {
         r.mandal.toLowerCase().includes(q)
       );
     });
-  }, [reporters, reporterFilter, reporterQuery]);
+  }, [
+    reporters,
+    reporterFilter,
+    reporterDistrictFilter,
+    reporterMandalFilter,
+    reporterQuery,
+  ]);
+
+  const selectedReporter = useMemo(
+    () => reporters.find((r) => r.uid === selectedReporterUid) || null,
+    [reporters, selectedReporterUid]
+  );
 
   const groupedLocations = useMemo(() => {
     const q = locationQuery.trim().toLowerCase();
@@ -984,35 +1012,72 @@ export default function AdminDashboardPage() {
           {tab === "reporters" && (
             <div className="flex flex-col gap-4">
               {/* Filter & Search Toolbar */}
-              <div className="rounded-2xl bg-[#181818] border border-[#272727] p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap gap-2">
-                  {(["all", "pending", "approved", "rejected"] as const).map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      onClick={() => setReporterFilter(f)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors duration-300 cursor-pointer border ${
-                        reporterFilter === f
-                          ? "bg-[#DC2626] text-white border-[#DC2626]"
-                          : "bg-[#1F1F1F] text-neutral-300 border-[#313131] hover:bg-[#272727]"
-                      }`}
-                    >
-                      {f}
-                    </button>
-                  ))}
+              <div className="rounded-2xl bg-[#181818] border border-[#272727] p-4 flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap gap-2">
+                    {(["all", "pending", "approved", "rejected"] as const).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setReporterFilter(f)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors duration-300 cursor-pointer border ${
+                          reporterFilter === f
+                            ? "bg-[#DC2626] text-white border-[#DC2626]"
+                            : "bg-[#1F1F1F] text-neutral-300 border-[#313131] hover:bg-[#272727]"
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-xs font-mono text-neutral-400">
+                    Showing {filteredReporters.length} of {reporters.length} users
+                  </span>
                 </div>
-                <div className="relative w-full sm:w-72">
-                  <Icon
-                    name="search"
-                    className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2"
-                  />
-                  <input
-                    type="text"
-                    value={reporterQuery}
-                    onChange={(e) => setReporterQuery(e.target.value)}
-                    placeholder="Search name, phone, mandal..."
-                    className={`${inputClass} pl-9`}
-                  />
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <select
+                    value={reporterDistrictFilter}
+                    onChange={(e) => {
+                      setReporterDistrictFilter(e.target.value);
+                      setReporterMandalFilter("All");
+                    }}
+                    className={inputClass}
+                  >
+                    <option value="All">All Districts</option>
+                    {districts.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={reporterMandalFilter}
+                    onChange={(e) => setReporterMandalFilter(e.target.value)}
+                    className={inputClass}
+                  >
+                    <option value="All">All Mandals</option>
+                    {reporterMandalOptions.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="relative">
+                    <Icon
+                      name="search"
+                      className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2"
+                    />
+                    <input
+                      type="text"
+                      value={reporterQuery}
+                      onChange={(e) => setReporterQuery(e.target.value)}
+                      placeholder="Search name, phone, email..."
+                      className={`${inputClass} pl-9`}
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1021,147 +1086,252 @@ export default function AdminDashboardPage() {
                   No matching reporters found.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                  {filteredReporters.map((r) => {
-                    const isCashfree = (r.paymentProofUrl || "").startsWith("cashfree:");
-                    const cfOrderId = isCashfree
-                      ? r.paymentProofUrl.replace("cashfree:", "")
-                      : "";
-                    const kycImages = [
-                      ["Live Photo", r.photoUrl],
-                      ["Aadhaar Front", r.aadharFrontUrl],
-                      ["Aadhaar Back", r.aadharBackUrl],
-                      ...(!isCashfree &&
-                      r.paymentProofUrl &&
-                      r.paymentProofUrl.startsWith("http")
-                        ? [["Payment Proof", r.paymentProofUrl]]
-                        : []),
-                    ].filter(([, url]) => Boolean(url));
-
-                    return (
-                      <div
-                        key={r.uid}
-                        className="rounded-2xl bg-[#181818] border border-[#272727] p-5 flex flex-col gap-4"
-                      >
-                        <div className="flex justify-between items-start gap-3">
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-base font-semibold text-white">
-                                {r.name}
-                              </span>
-                              <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-[#1F1F1F] border border-[#313131] text-sky-300">
-                                {r.accountType === "poster_maker"
-                                  ? `Poster Maker (${r.customBrandName || "Custom"})`
-                                  : "Public Reporter"}
-                              </span>
-                            </div>
-                            <div className="text-xs text-neutral-400 mt-1">
-                              {r.email} • {r.phone}
-                            </div>
-                            <div className="text-xs text-neutral-300 mt-1">
-                              {r.mandal}, {r.district} • Plan:{" "}
-                              <span className="font-mono uppercase">
-                                {r.paymentPlan || "monthly"}
-                              </span>
-                            </div>
-                            <div className="text-xs text-neutral-500 mt-1">
-                              Consent ({r.termsVersion || "v1.0"}):{" "}
-                              {r.termsAcceptedAt
-                                ? new Date(r.termsAcceptedAt).toLocaleString()
-                                : r.createdAt
-                                ? new Date(r.createdAt).toLocaleString()
-                                : "Recorded"}
-                            </div>
-                          </div>
-                          <span
-                            className={`px-2.5 py-1 rounded-full text-xs font-semibold uppercase shrink-0 border ${
-                              r.approvalStatus === "approved"
-                                ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                                : r.approvalStatus === "rejected"
-                                ? "bg-red-500/15 text-red-300 border-red-500/30"
-                                : "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                            }`}
-                          >
-                            {r.approvalStatus || "pending"}
-                          </span>
-                        </div>
-
-                        {isCashfree && (
-                          <div className="rounded-xl bg-[#1F1F1F] border border-emerald-900/50 px-3 py-2 flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-300">
-                              <Icon name="receipt" className="w-4 h-4" />
-                              <span>Cashfree Payment Verified</span>
-                            </span>
-                            <span className="text-xs font-mono text-neutral-400 truncate">
-                              {cfOrderId}
-                            </span>
-                          </div>
-                        )}
-
-                        {kycImages.length > 0 && (
-                          <div className="grid grid-cols-3 gap-3">
-                            {kycImages.map(([label, url]) => (
-                              <a
-                                key={label}
-                                href={url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="group rounded-xl bg-[#1F1F1F] border border-[#272727] p-2 flex flex-col gap-1.5 hover:border-neutral-500 transition-colors duration-300"
-                              >
-                                <span className="text-xs font-medium text-neutral-300 truncate">
-                                  {label}
+                <div className="rounded-2xl bg-[#181818] border border-[#272727] overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-[#272727] bg-[#1F1F1F] text-xs font-semibold text-neutral-400 uppercase tracking-wider">
+                          <th className="py-3 px-4">Reporter</th>
+                          <th className="py-3 px-4">Role</th>
+                          <th className="py-3 px-4">District / Mandal</th>
+                          <th className="py-3 px-4">Plan &amp; Payment</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#272727] text-sm">
+                        {filteredReporters.map((r) => {
+                          const isCashfree = (r.paymentProofUrl || "").startsWith("cashfree:");
+                          return (
+                            <tr
+                              key={r.uid}
+                              onClick={() => setSelectedReporterUid(r.uid)}
+                              className="hover:bg-[#1F1F1F]/70 transition-colors duration-200 cursor-pointer"
+                            >
+                              <td className="py-3 px-4">
+                                <div className="font-semibold text-white">{r.name}</div>
+                                <div className="text-xs text-neutral-400">
+                                  {r.phone} • {r.email}
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-[#1F1F1F] border border-[#313131] text-sky-300">
+                                  {r.accountType === "poster_maker"
+                                    ? `Poster Maker`
+                                    : "Public Reporter"}
                                 </span>
-                                <img
-                                  src={url}
-                                  alt={label}
-                                  className="w-full h-24 object-cover rounded-lg border border-[#313131]"
-                                />
-                              </a>
-                            ))}
-                          </div>
-                        )}
-
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {r.approvalStatus !== "approved" && (
-                            <button
-                              type="button"
-                              disabled={approvingUid === r.uid}
-                              onClick={() => setApproval(r.uid, "approved")}
-                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors duration-300 cursor-pointer"
-                            >
-                              <Icon name="check" className="w-3.5 h-3.5" />
-                              <span>
-                                {r.approvalStatus === "rejected" ? "Re-Approve" : "Approve"}
-                              </span>
-                            </button>
-                          )}
-                          {r.approvalStatus !== "rejected" && (
-                            <button
-                              type="button"
-                              disabled={approvingUid === r.uid}
-                              onClick={() => setApproval(r.uid, "rejected")}
-                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-white text-xs font-semibold transition-colors duration-300 cursor-pointer"
-                            >
-                              <Icon name="x" className="w-3.5 h-3.5" />
-                              <span>
-                                {r.approvalStatus === "approved" ? "Revoke Access" : "Reject"}
-                              </span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => printReporterDossier(r)}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-[#313131] text-neutral-200 text-xs font-semibold transition-colors duration-300 cursor-pointer"
-                          >
-                            <Icon name="fileText" className="w-3.5 h-3.5" />
-                            <span>KYC &amp; Terms PDF</span>
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <div className="text-neutral-200">{r.mandal}</div>
+                                <div className="text-xs text-neutral-500">{r.district}</div>
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <div className="text-xs font-mono uppercase text-neutral-200">
+                                  {r.paymentPlan || "monthly"}
+                                </div>
+                                <div className="text-xs text-emerald-400">
+                                  {isCashfree ? "Cashfree Paid" : "Proof Uploaded"}
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase border ${
+                                    r.approvalStatus === "approved"
+                                      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                                      : r.approvalStatus === "rejected"
+                                      ? "bg-red-500/15 text-red-300 border-red-500/30"
+                                      : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                                  }`}
+                                >
+                                  {r.approvalStatus || "pending"}
+                                </span>
+                              </td>
+                              <td
+                                className="py-3 px-4 text-right whitespace-nowrap"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="inline-flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedReporterUid(r.uid)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-[#313131] text-xs font-semibold text-neutral-200 cursor-pointer"
+                                  >
+                                    <Icon name="eye" className="w-3.5 h-3.5" />
+                                    <span>View KYC</span>
+                                  </button>
+                                  {r.approvalStatus === "pending" && (
+                                    <button
+                                      type="button"
+                                      disabled={approvingUid === r.uid}
+                                      onClick={() => setApproval(r.uid, "approved")}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-semibold text-white cursor-pointer"
+                                    >
+                                      <Icon name="check" className="w-3.5 h-3.5" />
+                                      <span>Approve</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
+
+              {/* Detail Modal (Loads KYC images only when clicked) */}
+              {selectedReporter && (() => {
+                const r = selectedReporter;
+                const isCashfree = (r.paymentProofUrl || "").startsWith("cashfree:");
+                const cfOrderId = isCashfree
+                  ? r.paymentProofUrl.replace("cashfree:", "")
+                  : "";
+                const kycImages = [
+                  ["Live Photo", r.photoUrl],
+                  ["Aadhaar Front", r.aadharFrontUrl],
+                  ["Aadhaar Back", r.aadharBackUrl],
+                  ...(!isCashfree &&
+                  r.paymentProofUrl &&
+                  r.paymentProofUrl.startsWith("http")
+                    ? [["Payment Proof", r.paymentProofUrl]]
+                    : []),
+                ].filter(([, url]) => Boolean(url));
+
+                return (
+                  <div
+                    className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+                    onClick={() => setSelectedReporterUid(null)}
+                  >
+                    <div
+                      className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#181818] border border-[#313131] p-6 flex flex-col gap-5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex justify-between items-start gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-lg font-semibold text-white">
+                              {r.name}
+                            </h3>
+                            <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-[#1F1F1F] border border-[#313131] text-sky-300">
+                              {r.accountType === "poster_maker"
+                                ? `Poster Maker (${r.customBrandName || "Custom"})`
+                                : "Public Reporter"}
+                            </span>
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase border ${
+                                r.approvalStatus === "approved"
+                                  ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                                  : r.approvalStatus === "rejected"
+                                  ? "bg-red-500/15 text-red-300 border-red-500/30"
+                                  : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                              }`}
+                            >
+                              {r.approvalStatus || "pending"}
+                            </span>
+                          </div>
+                          <p className="text-xs text-neutral-400 mt-1">
+                            {r.email} • {r.phone} • {r.mandal}, {r.district}
+                          </p>
+                          <p className="text-xs text-neutral-500 mt-1">
+                            Consent ({r.termsVersion || "v1.0"}):{" "}
+                            {r.termsAcceptedAt
+                              ? new Date(r.termsAcceptedAt).toLocaleString()
+                              : r.createdAt
+                              ? new Date(r.createdAt).toLocaleString()
+                              : "Recorded"}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedReporterUid(null)}
+                          className="p-2 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-[#313131] text-neutral-300 cursor-pointer"
+                          aria-label="Close details"
+                        >
+                          <Icon name="x" className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      {isCashfree && (
+                        <div className="rounded-xl bg-[#1F1F1F] border border-emerald-900/50 px-3 py-2.5 flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                            <Icon name="receipt" className="w-4 h-4" />
+                            <span>Cashfree Payment Verified ({(r.paymentPlan || "monthly").toUpperCase()})</span>
+                          </span>
+                          <span className="text-xs font-mono text-neutral-400 truncate">
+                            {cfOrderId}
+                          </span>
+                        </div>
+                      )}
+
+                      {kycImages.length > 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          {kycImages.map(([label, url]) => (
+                            <a
+                              key={label}
+                              href={url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="rounded-xl bg-[#1F1F1F] border border-[#272727] p-2.5 flex flex-col gap-2 hover:border-neutral-500 transition-colors duration-300"
+                            >
+                              <span className="text-xs font-medium text-neutral-300">
+                                {label}
+                              </span>
+                              <img
+                                src={url}
+                                alt={label}
+                                className="w-full h-36 object-cover rounded-lg border border-[#313131]"
+                              />
+                            </a>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="rounded-xl bg-[#1F1F1F] border border-[#272727] p-4 text-xs text-neutral-400">
+                          No KYC images attached for this account.
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap gap-2 pt-2 border-t border-[#272727]">
+                        {r.approvalStatus !== "approved" && (
+                          <button
+                            type="button"
+                            disabled={approvingUid === r.uid}
+                            onClick={() => setApproval(r.uid, "approved")}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors duration-300 cursor-pointer"
+                          >
+                            <Icon name="check" className="w-3.5 h-3.5" />
+                            <span>
+                              {r.approvalStatus === "rejected" ? "Re-Approve" : "Approve"}
+                            </span>
+                          </button>
+                        )}
+                        {r.approvalStatus !== "rejected" && (
+                          <button
+                            type="button"
+                            disabled={approvingUid === r.uid}
+                            onClick={() => setApproval(r.uid, "rejected")}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-white text-xs font-semibold transition-colors duration-300 cursor-pointer"
+                          >
+                            <Icon name="x" className="w-3.5 h-3.5" />
+                            <span>
+                              {r.approvalStatus === "approved" ? "Revoke Access" : "Reject"}
+                            </span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => printReporterDossier(r)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-[#313131] text-neutral-200 text-xs font-semibold transition-colors duration-300 cursor-pointer"
+                        >
+                          <Icon name="fileText" className="w-3.5 h-3.5" />
+                          <span>KYC &amp; Terms PDF</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
