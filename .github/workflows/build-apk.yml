@@ -42,15 +42,21 @@ jobs:
           flutter test
 
       - name: Decode Android Keystore
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > android/app/upload-keystore.jks
-          cat <<EOF > android/key.properties
-          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
-          keyAlias=${{ secrets.ANDROID_KEY_ALIAS || 'upload' }}
-          storeFile=upload-keystore.jks
-          EOF
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n" \
+              "$ANDROID_KEYSTORE_PASSWORD" \
+              "$ANDROID_KEY_PASSWORD" \
+              "${ANDROID_KEY_ALIAS:-upload}" > android/key.properties
+          else
+            echo "ANDROID_KEYSTORE_BASE64 not set; building with debug signing."
+          fi
 
       - name: Extract App Version from pubspec.yaml
         id: ver
@@ -77,10 +83,15 @@ jobs:
           generate_release_notes: true
 
       - name: Notify Backend OTA Version Endpoint
-        if: ${{ secrets.CRON_SECRET != '' }}
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          APK_URL="https://github.com/${{ github.repository }}/releases/download/v${{ steps.ver.outputs.name }}-b${{ steps.ver.outputs.build }}/navanidhi-news.apk"
-          curl -fsSL -X PUT "${{ vars.PUBLIC_WEB_URL || 'https://news.navanidhi.org' }}/api/admin/app-version" \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            -H "Content-Type: application/json" \
-            -d "{\"version\":\"${{ steps.ver.outputs.name }}\",\"buildNumber\":${{ steps.ver.outputs.build }},\"apkUrl\":\"${APK_URL}\",\"forceUpdate\":false}"
+          if [ -n "$CRON_SECRET" ]; then
+            APK_URL="https://github.com/${{ github.repository }}/releases/download/v${{ steps.ver.outputs.name }}-b${{ steps.ver.outputs.build }}/navanidhi-news.apk"
+            curl -fsSL -X PUT "${{ vars.PUBLIC_WEB_URL || 'https://news.navanidhi.org' }}/api/admin/app-version" \
+              -H "Authorization: Bearer $CRON_SECRET" \
+              -H "Content-Type: application/json" \
+              -d "{\"version\":\"${{ steps.ver.outputs.name }}\",\"buildNumber\":${{ steps.ver.outputs.build }},\"apkUrl\":\"${APK_URL}\",\"forceUpdate\":false}"
+          else
+            echo "CRON_SECRET not set; skipping OTA version sync."
+          fi
