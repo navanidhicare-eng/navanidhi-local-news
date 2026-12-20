@@ -148,7 +148,7 @@ newsRoutes.post("/news", async (c) => {
   const body = parsed.data;
 
   const userRes = await pool.query(
-    `SELECT role, approval_status, is_subscribed, subscription_expiry, account_type, custom_brand_name
+    `SELECT role, approval_status, is_subscribed, subscription_expiry, account_type, custom_brand_name, district, mandal
      FROM users WHERE uid = $1 LIMIT 1`,
     [claims.uid]
   );
@@ -171,6 +171,36 @@ newsRoutes.post("/news", async (c) => {
     ? sanitizeText(String(userRow.custom_brand_name || body.brandName || ""), 80)
     : "";
 
+  const registeredDistrict = sanitizeText(String(userRow.district || ""), 80);
+  const registeredMandal = sanitizeText(String(userRow.mandal || ""), 80);
+  const requestedDistrict = sanitizeText(body.district, 80);
+  const requestedMandal = sanitizeText(body.mandal, 80);
+
+  if (
+    userRow.role !== "admin" &&
+    !isPosterMaker &&
+    registeredDistrict &&
+    registeredMandal &&
+    (requestedDistrict !== registeredDistrict || requestedMandal !== registeredMandal)
+  ) {
+    return c.json(
+      {
+        error:
+          "మీరు రిజిస్టర్ అయిన మండలానికి మాత్రమే వార్తలు పోస్ట్ చేయగలరు. వేరే మండలం ఎంచుకోవడం సాధ్యం కాదు.",
+      },
+      403
+    );
+  }
+
+  const postDistrict =
+    userRow.role !== "admin" && !isPosterMaker && registeredDistrict
+      ? registeredDistrict
+      : requestedDistrict;
+  const postMandal =
+    userRow.role !== "admin" && !isPosterMaker && registeredMandal
+      ? registeredMandal
+      : requestedMandal;
+
   const postId = randomUUID();
   const { rows } = await pool.query(
     `INSERT INTO news_posts (post_id, headline, sub_heading, body_text, image_url, district, mandal, reporter_uid, reporter_name, reporter_phone, template, is_public_feed, brand_name)
@@ -182,8 +212,8 @@ newsRoutes.post("/news", async (c) => {
       sanitizeText(body.subHeading || "", 240),
       sanitizeText(body.bodyText || "", 5000),
       (body.imageUrl || "").trim(),
-      sanitizeText(body.district, 80),
-      sanitizeText(body.mandal, 80),
+      postDistrict,
+      postMandal,
       claims.uid,
       sanitizeText(body.reporterName, 80),
       sanitizeText(body.reporterPhone || "", 20),

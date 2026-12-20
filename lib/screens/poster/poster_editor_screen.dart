@@ -603,16 +603,24 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
     final newsProvider = context.watch<NewsProvider>();
     final locationProvider = context.watch<LocationProvider>();
 
+    final isLockedLocation = user != null &&
+        !user.isAdmin &&
+        !user.isPosterMaker &&
+        user.district.isNotEmpty &&
+        user.mandal.isNotEmpty;
+
     final districts = locationProvider.districts;
-    final activeDistrict = (_selectedDistrict != null &&
-            districts.contains(_selectedDistrict))
-        ? _selectedDistrict!
-        : districts.first;
+    final activeDistrict = isLockedLocation
+        ? user.district
+        : ((_selectedDistrict != null && districts.contains(_selectedDistrict))
+            ? _selectedDistrict!
+            : (districts.isNotEmpty ? districts.first : ''));
     final mandals = locationProvider.mandalsForDistrict(activeDistrict);
-    final activeMandal =
-        (_selectedMandal != null && mandals.contains(_selectedMandal))
+    final activeMandal = isLockedLocation
+        ? user.mandal
+        : ((_selectedMandal != null && mandals.contains(_selectedMandal))
             ? _selectedMandal!
-            : mandals.first;
+            : (mandals.isNotEmpty ? mandals.first : ''));
 
     final headlineStyle = GoogleFonts.getFont(
       _selectedFont,
@@ -902,7 +910,92 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
+                      if (isLockedLocation)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _fieldLabel(p, 'District (జిల్లా)'),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 13,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: p.surfaceContainer,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: p.outlineVariant),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            activeDistrict,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.notoSansTelugu(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: p.onSurface,
+                                            ),
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.lock_outline,
+                                          size: 16,
+                                          color: p.onSurfaceVariant,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _fieldLabel(p, 'Mandal (మండలం)'),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 13,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: p.surfaceContainer,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: p.outlineVariant),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            activeMandal,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.notoSansTelugu(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: p.onSurface,
+                                            ),
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.lock_outline,
+                                          size: 16,
+                                          color: p.onSurfaceVariant,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        Row(
                         children: [
                           Expanded(
                             child: Column(

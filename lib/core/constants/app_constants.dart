@@ -46,7 +46,7 @@ class AppConstants {
   static const int adInsertInterval = 4;
 
   // Must match build number (+N) in pubspec.yaml for OTA update comparison
-  static const int currentAppBuildNumber = 2;
+  static const int currentAppBuildNumber = 3;
 
   // Public web base URL:
   // - Uses --dart-define=PUBLIC_WEB_URL=... if provided
