@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 type Tab = "dashboard" | "reporters" | "ads" | "locations" | "news";
+type ReporterFilter = "all" | "pending" | "approved" | "rejected";
 
 interface ReporterItem {
   uid: string;
@@ -72,10 +73,155 @@ interface StatsData {
   }[];
 }
 
+/* Phosphor-style crisp stroke icons */
+function Icon({
+  name,
+  className = "w-4 h-4",
+}: {
+  name:
+    | "grid"
+    | "users"
+    | "megaphone"
+    | "mapPin"
+    | "newspaper"
+    | "signOut"
+    | "check"
+    | "x"
+    | "fileText"
+    | "refresh"
+    | "shield"
+    | "trash"
+    | "eye"
+    | "search"
+    | "receipt";
+  className?: string;
+}) {
+  const props = {
+    viewBox: "0 0 256 256",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 18,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    className,
+    "aria-hidden": true,
+  };
+  switch (name) {
+    case "grid":
+      return (
+        <svg {...props}>
+          <rect x="44" y="44" width="68" height="68" rx="8" />
+          <rect x="144" y="44" width="68" height="68" rx="8" />
+          <rect x="44" y="144" width="68" height="68" rx="8" />
+          <rect x="144" y="144" width="68" height="68" rx="8" />
+        </svg>
+      );
+    case "users":
+      return (
+        <svg {...props}>
+          <circle cx="96" cy="108" r="40" />
+          <path d="M24 200c14-32 42-48 72-48s58 16 72 48" />
+          <path d="M168 68a36 36 0 0 1 0 72" />
+          <path d="M188 156c24 6 40 22 48 44" />
+        </svg>
+      );
+    case "megaphone":
+      return (
+        <svg {...props}>
+          <path d="M152 80v96l64 24V56l-64 24Z" />
+          <path d="M40 96h112v64H40a16 16 0 0 1-16-16v-32a16 16 0 0 1 16-16Z" />
+          <path d="M72 160v40a12 12 0 0 0 12 12h16" />
+        </svg>
+      );
+    case "mapPin":
+      return (
+        <svg {...props}>
+          <path d="M128 24a72 72 0 0 0-72 72c0 56 72 136 72 136s72-80 72-136a72 72 0 0 0-72-72Z" />
+          <circle cx="128" cy="96" r="24" />
+        </svg>
+      );
+    case "newspaper":
+      return (
+        <svg {...props}>
+          <path d="M48 56h152a8 8 0 0 1 8 8v120a16 16 0 0 1-16 16H40a16 16 0 0 1-16-16V96" />
+          <path d="M88 104h80M88 136h80M88 168h48" />
+        </svg>
+      );
+    case "signOut":
+      return (
+        <svg {...props}>
+          <path d="M104 40H56a8 8 0 0 0-8 8v160a8 8 0 0 0 8 8h48" />
+          <path d="M168 88l40 40-40 40M208 128H104" />
+        </svg>
+      );
+    case "check":
+      return (
+        <svg {...props}>
+          <path d="M48 136l56 56L216 80" />
+        </svg>
+      );
+    case "x":
+      return (
+        <svg {...props}>
+          <path d="M192 64L64 192M64 64l128 128" />
+        </svg>
+      );
+    case "fileText":
+      return (
+        <svg {...props}>
+          <path d="M200 224H56a8 8 0 0 1-8-8V40a8 8 0 0 1 8-8h96l56 56v128a8 8 0 0 1-8 8Z" />
+          <path d="M152 32v56h56M96 136h64M96 168h64" />
+        </svg>
+      );
+    case "refresh":
+      return (
+        <svg {...props}>
+          <path d="M192 80a80 80 0 1 0 16 76" />
+          <path d="M168 80h32V48" />
+        </svg>
+      );
+    case "shield":
+      return (
+        <svg {...props}>
+          <path d="M40 56h176v56c0 88-88 120-88 120S40 200 40 112V56Z" />
+          <path d="M96 128l24 24 48-48" />
+        </svg>
+      );
+    case "trash":
+      return (
+        <svg {...props}>
+          <path d="M40 64h176M104 64V40h48v24M64 64v144a8 8 0 0 0 8 8h112a8 8 0 0 0 8-8V64" />
+        </svg>
+      );
+    case "eye":
+      return (
+        <svg {...props}>
+          <path d="M16 128s44-72 112-72 112 72 112 72-44 72-112 72S16 128 16 128Z" />
+          <circle cx="128" cy="128" r="28" />
+        </svg>
+      );
+    case "search":
+      return (
+        <svg {...props}>
+          <circle cx="112" cy="112" r="72" />
+          <path d="M164 164l52 52" />
+        </svg>
+      );
+    case "receipt":
+      return (
+        <svg {...props}>
+          <path d="M40 48h176v168l-28-16-30 16-30-16-30 16-30-16-28 16V48Z" />
+          <path d="M88 104h80M88 144h56" />
+        </svg>
+      );
+  }
+}
+
 export default function AdminDashboardPage() {
   const [token, setToken] = useState("");
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<Tab>("dashboard");
+  const [refreshing, setRefreshing] = useState(false);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -83,8 +229,11 @@ export default function AdminDashboardPage() {
 
   const [stats, setStats] = useState<StatsData | null>(null);
   const [reporters, setReporters] = useState<ReporterItem[]>([]);
+  const [reporterFilter, setReporterFilter] = useState<ReporterFilter>("all");
+  const [reporterQuery, setReporterQuery] = useState("");
   const [ads, setAds] = useState<AdItem[]>([]);
   const [locations, setLocations] = useState<LocationItem[]>([]);
+  const [locationQuery, setLocationQuery] = useState("");
   const [newsList, setNewsList] = useState<NewsItem[]>([]);
 
   // Plan prices
@@ -133,31 +282,36 @@ export default function AdminDashboardPage() {
 
   const loadAll = useCallback(
     async (jwt: string) => {
-      const [s, p, r, a, l, n, cf] = await Promise.all([
-        api("/admin/stats", {}, jwt),
-        api("/settings/plans", {}, jwt),
-        api("/admin/reporters", {}, jwt),
-        api("/admin/ads", {}, jwt),
-        api("/locations", {}, jwt),
-        api("/news?limit=50", {}, jwt),
-        api("/admin/settings/cashfree", {}, jwt),
-      ]);
-      setStats(s);
-      setMonthlyPrice(p.monthlyPrice || 99);
-      setYearlyPrice(p.yearlyPrice || 999);
-      setPosterMonthlyPrice(p.posterMonthlyPrice || 99);
-      setPosterYearlyPrice(p.posterYearlyPrice || 999);
-      setCashfreeEnv(cf.env === "production" ? "production" : "sandbox");
-      setReporters(r.reporters || []);
-      setAds(a.ads || []);
-      const locs = (l.locations || []) as LocationItem[];
-      setLocations(locs);
-      if (locs.length > 0) {
-        setDistSelect((prev) => prev || locs[0].district);
-      } else {
-        setDistSelect("__NEW__");
+      setRefreshing(true);
+      try {
+        const [s, p, r, a, l, n, cf] = await Promise.all([
+          api("/admin/stats", {}, jwt),
+          api("/settings/plans", {}, jwt),
+          api("/admin/reporters", {}, jwt),
+          api("/admin/ads", {}, jwt),
+          api("/locations", {}, jwt),
+          api("/news?limit=50", {}, jwt),
+          api("/admin/settings/cashfree", {}, jwt),
+        ]);
+        setStats(s);
+        setMonthlyPrice(p.monthlyPrice || 99);
+        setYearlyPrice(p.yearlyPrice || 999);
+        setPosterMonthlyPrice(p.posterMonthlyPrice || 99);
+        setPosterYearlyPrice(p.posterYearlyPrice || 999);
+        setCashfreeEnv(cf.env === "production" ? "production" : "sandbox");
+        setReporters(r.reporters || []);
+        setAds(a.ads || []);
+        const locs = (l.locations || []) as LocationItem[];
+        setLocations(locs);
+        if (locs.length > 0) {
+          setDistSelect((prev) => prev || locs[0].district);
+        } else {
+          setDistSelect("__NEW__");
+        }
+        setNewsList(n.posts || []);
+      } finally {
+        setRefreshing(false);
       }
-      setNewsList(n.posts || []);
     },
     [api]
   );
@@ -189,15 +343,45 @@ export default function AdminDashboardPage() {
     () => Array.from(new Set(locations.map((l) => l.mandal))),
     [locations]
   );
+
+  const pendingCount = useMemo(
+    () => reporters.filter((r) => (r.approvalStatus || "pending") === "pending").length,
+    [reporters]
+  );
+
+  const filteredReporters = useMemo(() => {
+    const q = reporterQuery.trim().toLowerCase();
+    return reporters.filter((r) => {
+      const status = (r.approvalStatus || "pending").toLowerCase();
+      if (reporterFilter !== "all" && status !== reporterFilter) return false;
+      if (!q) return true;
+      return (
+        r.name.toLowerCase().includes(q) ||
+        r.email.toLowerCase().includes(q) ||
+        r.phone.toLowerCase().includes(q) ||
+        r.district.toLowerCase().includes(q) ||
+        r.mandal.toLowerCase().includes(q)
+      );
+    });
+  }, [reporters, reporterFilter, reporterQuery]);
+
   const groupedLocations = useMemo(() => {
+    const q = locationQuery.trim().toLowerCase();
     const map = new Map<string, LocationItem[]>();
     for (const loc of locations) {
+      if (
+        q &&
+        !loc.district.toLowerCase().includes(q) &&
+        !loc.mandal.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
       const list = map.get(loc.district) || [];
       list.push(loc);
       map.set(loc.district, list);
     }
     return Array.from(map.entries());
-  }, [locations]);
+  }, [locations, locationQuery]);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -208,7 +392,7 @@ export default function AdminDashboardPage() {
         body: JSON.stringify({ email, password }),
       });
       if (data.user?.role !== "admin") {
-        setLoginMsg("ఈ అకౌంట్‌కు Admin అనుమతి లేదు.");
+        setLoginMsg("Admin access is required for this panel.");
         return;
       }
       localStorage.setItem("admin_jwt", data.token);
@@ -237,10 +421,10 @@ export default function AdminDashboardPage() {
         }),
       });
       setPlanMsg(
-        `Saved! Reporter: ₹${monthlyPrice}/₹${yearlyPrice} | Poster Maker: ₹${posterMonthlyPrice}/₹${posterYearlyPrice}`
+        `Saved prices. Reporter ₹${monthlyPrice}/₹${yearlyPrice}, Poster Maker ₹${posterMonthlyPrice}/₹${posterYearlyPrice}.`
       );
     } catch (err) {
-      setPlanMsg(err instanceof Error ? err.message : "Error");
+      setPlanMsg(err instanceof Error ? err.message : "Error saving prices");
     }
   }
 
@@ -252,7 +436,7 @@ export default function AdminDashboardPage() {
         body: JSON.stringify({ env: nextEnv }),
       });
       setCashfreeEnv(res.env === "production" ? "production" : "sandbox");
-      setCfMsg(`Switched Cashfree Gateway to ${res.env.toUpperCase()} mode.`);
+      setCfMsg(`Cashfree gateway switched to ${res.env.toUpperCase()} mode.`);
     } catch (err) {
       setCfMsg(err instanceof Error ? err.message : "Error switching Cashfree mode");
     }
@@ -269,7 +453,7 @@ export default function AdminDashboardPage() {
   function printReporterDossier(r: ReporterItem) {
     const w = window.open("", "_blank");
     if (!w) {
-      alert("Please allow popups to download/print the proof PDF.");
+      alert("Please allow popups to download or print the proof PDF.");
       return;
     }
     const consentTime = r.termsAcceptedAt
@@ -282,6 +466,11 @@ export default function AdminDashboardPage() {
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");
+    const isCashfreeRef = (r.paymentProofUrl || "").startsWith("cashfree:");
+    const cashfreeOrderId = isCashfreeRef
+      ? r.paymentProofUrl.replace("cashfree:", "")
+      : "";
+
     w.document.write(
       `<!doctype html><html><head><meta charset="utf-8"><title>KYC & Consent Proof - ${esc(r.name)}</title>` +
         `<style>body{font-family:sans-serif;padding:24px;color:#111;max-width:820px;margin:auto}h1{color:#b91c1c;margin-bottom:4px}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:13px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}.box{border:1px solid #cbd5e1;padding:10px;border-radius:6px}.box img{max-width:100%;max-height:240px;object-fit:contain;margin-top:6px}.legal{background:#f8fafc;border:1px solid #94a3b8;padding:12px;border-radius:6px;margin-top:16px;font-size:12.5px;line-height:1.5}@media print{.noprint{display:none}}</style></head><body>` +
@@ -292,7 +481,8 @@ export default function AdminDashboardPage() {
         `<tr><th>Reporter UID</th><td>${esc(r.uid)}</td><th>Approval Status</th><td>${esc((r.approvalStatus || "pending").toUpperCase())}</td></tr>` +
         `<tr><th>Full Name</th><td>${esc(r.name)}</td><th>Account Type</th><td>${esc(r.accountType === "poster_maker" ? `Poster Maker (${r.customBrandName || ""})` : "Public Reporter")}</td></tr>` +
         `<tr><th>Phone</th><td>${esc(r.phone)}</td><th>Email</th><td>${esc(r.email)}</td></tr>` +
-        `<tr><th>District / Mandal</th><td>${esc(r.district)} / ${esc(r.mandal)}</td><th>Registered At</th><td>${esc(r.createdAt ? new Date(r.createdAt).toLocaleString() : "-")}</td></tr>` +
+        `<tr><th>District / Mandal</th><td>${esc(r.district)} / ${esc(r.mandal)}</td><th>Registered At</th><td>${esc(r.createdAt ? new Date(r.createdAt).toLocaleString() : "Recorded")}</td></tr>` +
+        `<tr><th>Payment Verification</th><td colspan="3">${isCashfreeRef ? `Verified Cashfree Order (${esc(cashfreeOrderId)})` : esc(r.paymentProofUrl || "Recorded")}</td></tr>` +
         `</table>` +
         `<div class="legal"><strong>Digital Consent & Legal Liability Record:</strong><br>` +
         `The reporter explicitly accepted the <strong>Terms & Conditions (${esc(r.termsVersion || "v1.0")})</strong> and <strong>Privacy Policy</strong> at <strong>${esc(consentTime)}</strong>.<br>` +
@@ -301,7 +491,9 @@ export default function AdminDashboardPage() {
         (r.photoUrl ? `<div class="box"><strong>Live Photo</strong><br><img src="${r.photoUrl}"/></div>` : "") +
         (r.aadharFrontUrl ? `<div class="box"><strong>Aadhaar Front</strong><br><img src="${r.aadharFrontUrl}"/></div>` : "") +
         (r.aadharBackUrl ? `<div class="box"><strong>Aadhaar Back</strong><br><img src="${r.aadharBackUrl}"/></div>` : "") +
-        (r.paymentProofUrl ? `<div class="box"><strong>Payment Proof</strong><br><img src="${r.paymentProofUrl}"/></div>` : "") +
+        (!isCashfreeRef && r.paymentProofUrl && r.paymentProofUrl.startsWith("http")
+          ? `<div class="box"><strong>Payment Proof</strong><br><img src="${r.paymentProofUrl}"/></div>`
+          : "") +
         `</div></body></html>`
     );
     w.document.close();
@@ -339,7 +531,7 @@ export default function AdminDashboardPage() {
   async function publishAd() {
     setAdMsg("");
     if (!adFile && !adImageUrl.trim()) {
-      setAdMsg("Please choose a banner image or paste an image URL");
+      setAdMsg("Select a banner image or paste an image URL.");
       return;
     }
     try {
@@ -373,10 +565,10 @@ export default function AdminDashboardPage() {
       setAdUrl("");
       setExtraFiles([null, null, null]);
       setExtraUrls(["", "", ""]);
-      setAdMsg("Ad published!");
+      setAdMsg("Advertisement published.");
       await loadAll(token);
     } catch (err) {
-      setAdMsg(err instanceof Error ? err.message : "Failed to publish ad");
+      setAdMsg(err instanceof Error ? err.message : "Failed to publish ad.");
     }
   }
 
@@ -385,7 +577,7 @@ export default function AdminDashboardPage() {
     const district = distSelect === "__NEW__" ? newDist.trim() : distSelect;
     const mandal = mandalInput.trim();
     if (!district || !mandal) {
-      setLocMsg("District and mandal are required");
+      setLocMsg("District and mandal are required.");
       return;
     }
     try {
@@ -395,714 +587,992 @@ export default function AdminDashboardPage() {
       });
       setNewDist("");
       setMandalInput("");
-      setLocMsg(`Added: ${mandal} (${district})`);
+      setLocMsg(`Added ${mandal} (${district}).`);
       await loadAll(token);
     } catch (err) {
-      setLocMsg(err instanceof Error ? err.message : "Error");
+      setLocMsg(err instanceof Error ? err.message : "Error adding location");
     }
   }
 
+  const inputClass =
+    "w-full px-3 py-2 rounded-lg bg-[#1F1F1F] border border-[#313131] text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:border-neutral-400 transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]";
+
   if (!ready) {
     return (
-      <div className="min-h-screen bg-[#0b1220] text-white flex items-center justify-center">
-        Loading Admin...
+      <div className="min-h-screen bg-[#000000] text-neutral-300 flex items-center justify-center text-sm font-medium">
+        Loading newsroom console...
       </div>
     );
   }
 
   if (!token) {
     return (
-      <div className="min-h-screen bg-[#0b1220] text-slate-100 flex items-center justify-center p-4">
-        <form
-          onSubmit={handleLogin}
-          className="w-full max-w-md rounded-xl bg-[#162032] border border-[#24324a] p-6 flex flex-col gap-4"
-        >
-          <div>
-            <h1 className="text-lg font-extrabold text-[#facc15]">
-              నవనిధి లోకల్ న్యూస్ • Admin Login
-            </h1>
-            <p className="text-xs text-slate-400 mt-1">
-              కేవలం Admin అకౌంట్ మాత్రమే వెబ్‌లో లాగిన్ అవ్వగలదు.
-            </p>
-          </div>
-          <div>
-            <label className="text-xs text-slate-300 block mb-1">Admin Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="psdgandepalli@gmail.com"
-              className="w-full px-3 py-2.5 rounded-lg bg-[#0f172a] border border-slate-700 text-sm text-white"
+      <div className="min-h-screen bg-[#000000] text-neutral-100 flex items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-2xl bg-[#181818] border border-[#272727] p-8 flex flex-col gap-6">
+          <div className="flex items-center gap-3">
+            <img
+              src="/images/app_logo.jpg"
+              alt="Navanidhi News"
+              className="w-10 h-10 rounded-full object-cover border border-[#313131]"
             />
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight text-white">
+                నవనిధి లోకల్ న్యూస్
+              </h1>
+              <p className="text-xs text-neutral-400">Editorial Admin Console</p>
+            </div>
           </div>
-          <div>
-            <label className="text-xs text-slate-300 block mb-1">Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
-              className="w-full px-3 py-2.5 rounded-lg bg-[#0f172a] border border-slate-700 text-sm text-white"
-            />
-          </div>
-          <button
-            type="submit"
-            className="w-full py-2.5 rounded-lg bg-[#dc2626] text-white font-bold text-sm hover:bg-red-700"
-          >
-            Login as Admin
-          </button>
-          {loginMsg && <p className="text-xs text-red-400">{loginMsg}</p>}
-        </form>
+
+          <form onSubmit={handleLogin} className="flex flex-col gap-4">
+            <div>
+              <label className="text-xs font-medium text-neutral-300 block mb-2">
+                Admin Email
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="psdgandepalli@gmail.com"
+                className={inputClass}
+                required
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-neutral-300 block mb-2">
+                Password
+              </label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter password"
+                className={inputClass}
+                required
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full px-3 py-2.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white font-semibold text-sm transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer"
+            >
+              Sign in to Admin Console
+            </button>
+            {loginMsg && (
+              <p className="text-xs text-red-400 bg-[#1F1F1F] border border-red-900/60 rounded-lg px-3 py-2">
+                {loginMsg}
+              </p>
+            )}
+          </form>
+        </div>
       </div>
     );
   }
 
+  const navItems: { id: Tab; label: string; icon: "grid" | "users" | "megaphone" | "mapPin" | "newspaper"; badge?: number }[] = [
+    { id: "dashboard", label: "Overview", icon: "grid" },
+    { id: "reporters", label: "Reporters & KYC", icon: "users", badge: pendingCount },
+    { id: "ads", label: "Advertisements", icon: "megaphone" },
+    { id: "locations", label: "Districts & Mandals", icon: "mapPin" },
+    { id: "news", label: "Active News", icon: "newspaper" },
+  ];
+
+  const activeTitle = navItems.find((i) => i.id === tab)?.label || "Overview";
+
   return (
-    <div className="min-h-screen bg-[#0b1220] text-slate-100 flex flex-col md:flex-row">
+    <div className="min-h-screen bg-[#000000] text-neutral-100 flex flex-col lg:flex-row">
       {/* Sidebar */}
-      <aside className="w-full md:w-64 bg-[#080d17] border-b md:border-b-0 md:border-r border-slate-800 p-4 flex flex-col gap-1.5">
-        <div className="pb-3 mb-2 border-b border-slate-800">
-          <div className="text-lg font-extrabold text-[#facc15]">నవనిధి లోకల్ న్యూస్</div>
-          <div className="text-xs text-slate-400">Admin Web Panel (Next.js)</div>
+      <aside className="w-full lg:w-64 lg:min-h-screen bg-[#181818] border-b lg:border-b-0 lg:border-r border-[#272727] p-4 flex flex-col gap-4 shrink-0">
+        <div className="flex items-center gap-3 px-2 py-2">
+          <img
+            src="/images/app_logo.jpg"
+            alt="Navanidhi News"
+            className="w-9 h-9 rounded-full object-cover border border-[#313131]"
+          />
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-white truncate">
+              నవనిధి లోకల్ న్యూస్
+            </div>
+            <div className="text-xs text-neutral-400">Editorial Console</div>
+          </div>
         </div>
-        {(
-          [
-            ["dashboard", "📊 Dashboard"],
-            ["reporters", "👥 Reporters Approval"],
-            ["ads", "📢 Manage Ads"],
-            ["locations", "📍 Districts & Mandals"],
-            ["news", "📰 News Feed (15 Days)"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`text-left px-3 py-2.5 rounded-lg text-sm font-semibold ${
-              tab === id
-                ? "bg-[#dc2626] text-white"
-                : "text-slate-300 hover:bg-[#162032]"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={logout}
-          className="mt-auto text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-red-400 hover:bg-[#162032]"
-        >
-          🚪 Logout
-        </button>
+
+        <nav className="flex lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+          {navItems.map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer border ${
+                  active
+                    ? "bg-[#DC2626] text-white border-[#DC2626]"
+                    : "bg-transparent text-neutral-300 border-transparent hover:bg-[#1F1F1F] hover:border-[#272727]"
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Icon name={item.icon} className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </span>
+                {item.badge !== undefined && item.badge > 0 && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                      active
+                        ? "bg-white text-[#DC2626]"
+                        : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="hidden lg:block mt-auto rounded-xl bg-[#1F1F1F] border border-[#272727] p-3 text-xs text-neutral-400">
+          <div className="font-medium text-neutral-200 mb-1">Gateway Mode</div>
+          <div className="flex items-center justify-between">
+            <span>Cashfree</span>
+            <span
+              className={`px-2 py-0.5 rounded-full font-semibold ${
+                cashfreeEnv === "production"
+                  ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                  : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+              }`}
+            >
+              {cashfreeEnv === "production" ? "Live" : "Sandbox"}
+            </span>
+          </div>
+        </div>
       </aside>
 
-      {/* Main */}
-      <main className="flex-1 p-5 max-w-5xl">
-        {tab === "dashboard" && stats && (
-          <div className="flex flex-col gap-5">
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-              {[
-                ["Total Reporters", stats.totalReporters],
-                ["Active Subs", stats.activeSubscriptions],
-                ["Active News", stats.activeNews],
-                ["Active Ads", stats.activeAds],
-                ["Districts / Mandals", `${stats.totalDistricts} / ${stats.totalMandals}`],
-              ].map(([label, val]) => (
-                <div
-                  key={String(label)}
-                  className="rounded-xl bg-[#162032] border border-[#24324a] p-4"
-                >
-                  <div className="text-xs text-slate-400">{label}</div>
-                  <div className="text-2xl font-extrabold text-[#facc15] mt-1">{val}</div>
-                </div>
-              ))}
+      {/* Content Area */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Floating Translucent Top Bar */}
+        <header className="sticky top-0 z-20 px-4 sm:px-6 pt-4 pb-2 bg-[#000000]/80 backdrop-blur-md">
+          <div className="max-w-7xl mx-auto rounded-2xl bg-[#181818]/90 border border-[#272727] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-lg font-semibold text-white tracking-tight">
+                {activeTitle}
+              </h1>
+              <p className="text-xs text-neutral-400">
+                Real time management for reporters, ads, locations, and newsroom pricing
+              </p>
             </div>
-
-            <div className="rounded-xl bg-[#162032] border border-[#24324a] p-5">
-              <h2 className="text-base font-bold text-[#facc15] mb-3">
-                Subscription Plan Prices (₹)
-              </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="text-xs text-slate-300 block mb-1">Reporter Monthly (₹)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={monthlyPrice}
-                    onChange={(e) => setMonthlyPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-700 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-300 block mb-1">Reporter Yearly (₹)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={yearlyPrice}
-                    onChange={(e) => setYearlyPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-700 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-300 block mb-1">Poster Maker Monthly (₹)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={posterMonthlyPrice}
-                    onChange={(e) => setPosterMonthlyPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-700 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-300 block mb-1">Poster Maker Yearly (₹)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={posterYearlyPrice}
-                    onChange={(e) => setPosterYearlyPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-700 text-sm"
-                  />
-                </div>
-              </div>
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={savePlanPrices}
-                className="mt-3 px-4 py-2 rounded-lg bg-[#dc2626] text-white text-sm font-bold"
+                onClick={() => void loadAll(token)}
+                disabled={refreshing}
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-[#313131] text-xs font-semibold text-neutral-200 transition-colors duration-300 cursor-pointer disabled:opacity-50"
               >
-                Save Plan Prices
+                <Icon name="refresh" className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
+                <span>Refresh</span>
               </button>
-              {planMsg && <p className="text-xs text-green-400 mt-2">{planMsg}</p>}
-            </div>
-
-            <div className="rounded-xl bg-[#162032] border border-[#24324a] p-5 flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base font-bold text-[#facc15]">
-                  Cashfree Payment Gateway Mode
-                </h2>
-                <p className="text-xs text-slate-400 mt-1">
-                  Toggle between Sandbox (test keys) and Production (live keys) configured in .env
-                </p>
-                {cfMsg && <p className="text-xs text-green-400 mt-1">{cfMsg}</p>}
-              </div>
-              <div className="inline-flex rounded-lg bg-[#0f172a] border border-slate-700 p-1">
-                <button
-                  type="button"
-                  onClick={() => toggleCashfreeEnv("sandbox")}
-                  className={`px-3 py-1.5 rounded-md text-xs font-bold ${
-                    cashfreeEnv === "sandbox"
-                      ? "bg-[#b45309] text-white"
-                      : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  Sandbox (Test)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleCashfreeEnv("production")}
-                  className={`px-3 py-1.5 rounded-md text-xs font-bold ${
-                    cashfreeEnv === "production"
-                      ? "bg-[#16a34a] text-white"
-                      : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  Production (Live)
-                </button>
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-[#162032] border border-[#24324a] p-5">
-              <h2 className="text-base font-bold text-[#facc15] mb-3">Recent Reporters</h2>
-              {stats.recentReporters.map((r) => (
-                <div
-                  key={r.uid}
-                  className="py-2.5 border-b border-slate-800 flex justify-between items-center text-sm"
-                >
-                  <div>
-                    <strong>{r.name}</strong> ({r.email})
-                    <div className="text-xs text-slate-400">
-                      {r.mandal} • {r.district} • {r.phone}
-                    </div>
-                  </div>
-                  <span
-                    className={`text-xs font-bold ${
-                      r.is_subscribed ? "text-green-400" : "text-yellow-400"
-                    }`}
-                  >
-                    {r.is_subscribed ? "Subscribed" : "Free"}
-                  </span>
-                </div>
-              ))}
+              <button
+                type="button"
+                onClick={logout}
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#1F1F1F] hover:bg-red-950/60 border border-[#313131] hover:border-red-800 text-xs font-semibold text-red-400 transition-colors duration-300 cursor-pointer"
+              >
+                <Icon name="signOut" className="w-4 h-4" />
+                <span>Sign out</span>
+              </button>
             </div>
           </div>
-        )}
+        </header>
 
-        {tab === "reporters" && (
-          <div className="rounded-xl bg-[#162032] border border-[#24324a] p-5 flex flex-col gap-3">
-            <h2 className="text-base font-bold text-[#facc15]">
-              Reporter KYC &amp; Payment Approvals
-            </h2>
-            {reporters.map((r) => (
-              <div
-                key={r.uid}
-                className="rounded-xl bg-[#0b1220] border border-slate-800 p-4 flex flex-col gap-3"
-              >
-                <div className="flex justify-between items-start flex-wrap gap-2">
+        <main className="flex-1 px-4 sm:px-6 py-4 max-w-7xl w-full mx-auto">
+          {tab === "dashboard" && stats && (
+            <div className="flex flex-col gap-6">
+              {/* Bento KPI Row */}
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+                {[
+                  ["Total Reporters", stats.totalReporters, "Registered accounts"],
+                  ["Active Subscriptions", stats.activeSubscriptions, "Paid & valid"],
+                  ["Active News", stats.activeNews, "Within 15 day window"],
+                  ["Active Ads", stats.activeAds, "Serving in feeds"],
+                  [
+                    "Districts & Mandals",
+                    `${stats.totalDistricts} / ${stats.totalMandals}`,
+                    "Coverage map",
+                  ],
+                ].map(([label, val, sub]) => (
+                  <div
+                    key={String(label)}
+                    className="rounded-2xl bg-[#181818] border border-[#272727] p-4 flex flex-col justify-between gap-2"
+                  >
+                    <span className="text-xs font-medium text-neutral-400">{label}</span>
+                    <span className="text-2xl font-semibold text-white font-mono tracking-tight">
+                      {val}
+                    </span>
+                    <span className="text-xs text-neutral-500">{sub}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Bento Middle Row: Pricing + Cashfree Gateway */}
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+                <div className="xl:col-span-8 rounded-2xl bg-[#181818] border border-[#272727] p-6 flex flex-col gap-4">
                   <div>
-                    <div className="font-bold">
-                      {r.name} <span className="text-slate-400 text-xs">({r.email})</span>{" "}
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-sky-400">
-                        {r.accountType === "poster_maker"
-                          ? `POSTER MAKER (${r.customBrandName || "Custom"})`
-                          : "PUBLIC REPORTER"}
-                      </span>
+                    <h2 className="text-base font-semibold text-white">
+                      Subscription Plan Pricing
+                    </h2>
+                    <p className="text-xs text-neutral-400 mt-1">
+                      Set separate monthly and yearly prices in INR for Public Reporters and Poster Makers.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="text-xs font-medium text-neutral-300 block mb-2">
+                        Reporter Monthly (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={monthlyPrice}
+                        onChange={(e) => setMonthlyPrice(Number(e.target.value))}
+                        className={inputClass}
+                      />
                     </div>
-                    <div className="text-xs text-slate-400 mt-1">
-                      {r.mandal} • {r.district} • 📞 {r.phone} • Plan:{" "}
-                      {(r.paymentPlan || "monthly").toUpperCase()}
+                    <div>
+                      <label className="text-xs font-medium text-neutral-300 block mb-2">
+                        Reporter Yearly (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={yearlyPrice}
+                        onChange={(e) => setYearlyPrice(Number(e.target.value))}
+                        className={inputClass}
+                      />
                     </div>
-                    <div className="text-xs text-slate-300 mt-0.5">
-                      Terms &amp; Privacy ({r.termsVersion || "v1.0"}) Accepted:{" "}
-                      {r.termsAcceptedAt
-                        ? new Date(r.termsAcceptedAt).toLocaleString()
-                        : r.createdAt
-                        ? new Date(r.createdAt).toLocaleString()
-                        : "Recorded"}
+                    <div>
+                      <label className="text-xs font-medium text-neutral-300 block mb-2">
+                        Poster Monthly (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={posterMonthlyPrice}
+                        onChange={(e) => setPosterMonthlyPrice(Number(e.target.value))}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-neutral-300 block mb-2">
+                        Poster Yearly (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={posterYearlyPrice}
+                        onChange={(e) => setPosterYearlyPrice(Number(e.target.value))}
+                        className={inputClass}
+                      />
                     </div>
                   </div>
-                  <span
-                    className={`text-xs font-bold ${
-                      r.approvalStatus === "approved"
-                        ? "text-green-400"
-                        : r.approvalStatus === "rejected"
-                        ? "text-red-400"
-                        : "text-yellow-400"
-                    }`}
-                  >
-                    {(r.approvalStatus || "pending").toUpperCase()}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={savePlanPrices}
+                      className="px-3 py-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-sm font-semibold transition-colors duration-300 cursor-pointer"
+                    >
+                      Save Plan Prices
+                    </button>
+                    {planMsg && <span className="text-xs text-emerald-400">{planMsg}</span>}
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap gap-3">
-                  {[
-                    ["Live Photo", r.photoUrl],
-                    ["Aadhaar Front", r.aadharFrontUrl],
-                    ["Aadhaar Back", r.aadharBackUrl],
-                    ["Payment Proof", r.paymentProofUrl],
-                  ]
-                    .filter(([, url]) => Boolean(url))
-                    .map(([label, url]) => (
-                      <div key={label} className="text-xs">
-                        <div className="mb-1">
-                          {label} (
-                          <a
-                            href={url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-sky-400 underline"
-                          >
-                            Open
-                          </a>
-                          )
+                <div className="xl:col-span-4 rounded-2xl bg-[#181818] border border-[#272727] p-6 flex flex-col justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2 text-amber-400 mb-2">
+                      <Icon name="shield" className="w-4 h-4" />
+                      <span className="text-xs font-semibold uppercase tracking-wider">
+                        Payment Gateway
+                      </span>
+                    </div>
+                    <h2 className="text-base font-semibold text-white">
+                      Cashfree Environment
+                    </h2>
+                    <p className="text-xs text-neutral-400 mt-1">
+                      Switch between Sandbox test keys and Production live keys from environment variables.
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-3">
+                    <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#1F1F1F] border border-[#272727]">
+                      <button
+                        type="button"
+                        onClick={() => toggleCashfreeEnv("sandbox")}
+                        className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors duration-300 cursor-pointer ${
+                          cashfreeEnv === "sandbox"
+                            ? "bg-amber-600 text-white"
+                            : "text-neutral-400 hover:text-white"
+                        }`}
+                      >
+                        Sandbox
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleCashfreeEnv("production")}
+                        className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors duration-300 cursor-pointer ${
+                          cashfreeEnv === "production"
+                            ? "bg-emerald-600 text-white"
+                            : "text-neutral-400 hover:text-white"
+                        }`}
+                      >
+                        Production
+                      </button>
+                    </div>
+                    {cfMsg && <p className="text-xs text-emerald-400">{cfMsg}</p>}
+                  </div>
+                </div>
+              </div>
+
+              {/* Recent Reporters */}
+              <div className="rounded-2xl bg-[#181818] border border-[#272727] p-6 flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-semibold text-white">Recent Reporters</h2>
+                  <button
+                    type="button"
+                    onClick={() => setTab("reporters")}
+                    className="text-xs font-semibold text-amber-400 hover:text-amber-300 cursor-pointer"
+                  >
+                    Manage all
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {stats.recentReporters.map((r) => (
+                    <div
+                      key={r.uid}
+                      className="rounded-xl bg-[#1F1F1F] border border-[#272727] p-4 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-white truncate">
+                          {r.name}
                         </div>
-                        <img
-                          src={url}
-                          alt={label}
-                          className="w-28 h-20 object-cover rounded-lg border border-slate-700"
+                        <div className="text-xs text-neutral-400 truncate">
+                          {r.mandal} • {r.district} • {r.phone}
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${
+                          r.is_subscribed
+                            ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                            : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                        }`}
+                      >
+                        {r.is_subscribed ? "Subscribed" : "Pending"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === "reporters" && (
+            <div className="flex flex-col gap-4">
+              {/* Filter & Search Toolbar */}
+              <div className="rounded-2xl bg-[#181818] border border-[#272727] p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-2">
+                  {(["all", "pending", "approved", "rejected"] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setReporterFilter(f)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors duration-300 cursor-pointer border ${
+                        reporterFilter === f
+                          ? "bg-[#DC2626] text-white border-[#DC2626]"
+                          : "bg-[#1F1F1F] text-neutral-300 border-[#313131] hover:bg-[#272727]"
+                      }`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+                <div className="relative w-full sm:w-72">
+                  <Icon
+                    name="search"
+                    className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2"
+                  />
+                  <input
+                    type="text"
+                    value={reporterQuery}
+                    onChange={(e) => setReporterQuery(e.target.value)}
+                    placeholder="Search name, phone, mandal..."
+                    className={`${inputClass} pl-9`}
+                  />
+                </div>
+              </div>
+
+              {filteredReporters.length === 0 ? (
+                <div className="rounded-2xl bg-[#181818] border border-[#272727] p-8 text-center text-sm text-neutral-400">
+                  No matching reporters found.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                  {filteredReporters.map((r) => {
+                    const isCashfree = (r.paymentProofUrl || "").startsWith("cashfree:");
+                    const cfOrderId = isCashfree
+                      ? r.paymentProofUrl.replace("cashfree:", "")
+                      : "";
+                    const kycImages = [
+                      ["Live Photo", r.photoUrl],
+                      ["Aadhaar Front", r.aadharFrontUrl],
+                      ["Aadhaar Back", r.aadharBackUrl],
+                      ...(!isCashfree &&
+                      r.paymentProofUrl &&
+                      r.paymentProofUrl.startsWith("http")
+                        ? [["Payment Proof", r.paymentProofUrl]]
+                        : []),
+                    ].filter(([, url]) => Boolean(url));
+
+                    return (
+                      <div
+                        key={r.uid}
+                        className="rounded-2xl bg-[#181818] border border-[#272727] p-5 flex flex-col gap-4"
+                      >
+                        <div className="flex justify-between items-start gap-3">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-base font-semibold text-white">
+                                {r.name}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-[#1F1F1F] border border-[#313131] text-sky-300">
+                                {r.accountType === "poster_maker"
+                                  ? `Poster Maker (${r.customBrandName || "Custom"})`
+                                  : "Public Reporter"}
+                              </span>
+                            </div>
+                            <div className="text-xs text-neutral-400 mt-1">
+                              {r.email} • {r.phone}
+                            </div>
+                            <div className="text-xs text-neutral-300 mt-1">
+                              {r.mandal}, {r.district} • Plan:{" "}
+                              <span className="font-mono uppercase">
+                                {r.paymentPlan || "monthly"}
+                              </span>
+                            </div>
+                            <div className="text-xs text-neutral-500 mt-1">
+                              Consent ({r.termsVersion || "v1.0"}):{" "}
+                              {r.termsAcceptedAt
+                                ? new Date(r.termsAcceptedAt).toLocaleString()
+                                : r.createdAt
+                                ? new Date(r.createdAt).toLocaleString()
+                                : "Recorded"}
+                            </div>
+                          </div>
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-xs font-semibold uppercase shrink-0 border ${
+                              r.approvalStatus === "approved"
+                                ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                                : r.approvalStatus === "rejected"
+                                ? "bg-red-500/15 text-red-300 border-red-500/30"
+                                : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                            }`}
+                          >
+                            {r.approvalStatus || "pending"}
+                          </span>
+                        </div>
+
+                        {isCashfree && (
+                          <div className="rounded-xl bg-[#1F1F1F] border border-emerald-900/50 px-3 py-2 flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                              <Icon name="receipt" className="w-4 h-4" />
+                              <span>Cashfree Payment Verified</span>
+                            </span>
+                            <span className="text-xs font-mono text-neutral-400 truncate">
+                              {cfOrderId}
+                            </span>
+                          </div>
+                        )}
+
+                        {kycImages.length > 0 && (
+                          <div className="grid grid-cols-3 gap-3">
+                            {kycImages.map(([label, url]) => (
+                              <a
+                                key={label}
+                                href={url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="group rounded-xl bg-[#1F1F1F] border border-[#272727] p-2 flex flex-col gap-1.5 hover:border-neutral-500 transition-colors duration-300"
+                              >
+                                <span className="text-xs font-medium text-neutral-300 truncate">
+                                  {label}
+                                </span>
+                                <img
+                                  src={url}
+                                  alt={label}
+                                  className="w-full h-24 object-cover rounded-lg border border-[#313131]"
+                                />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setApproval(r.uid, "approved")}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors duration-300 cursor-pointer"
+                          >
+                            <Icon name="check" className="w-3.5 h-3.5" />
+                            <span>Approve</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setApproval(r.uid, "rejected")}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-semibold transition-colors duration-300 cursor-pointer"
+                          >
+                            <Icon name="x" className="w-3.5 h-3.5" />
+                            <span>Reject</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => printReporterDossier(r)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-[#313131] text-neutral-200 text-xs font-semibold transition-colors duration-300 cursor-pointer"
+                          >
+                            <Icon name="fileText" className="w-3.5 h-3.5" />
+                            <span>KYC &amp; Terms PDF</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === "ads" && (
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+              <div className="xl:col-span-5 rounded-2xl bg-[#181818] border border-[#272727] p-6 flex flex-col gap-4 h-fit">
+                <h2 className="text-base font-semibold text-white">
+                  Create Advertisement
+                </h2>
+                <div>
+                  <label className="text-xs font-medium text-neutral-300 block mb-2">
+                    Banner Image Upload
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => setAdFile(e.target.files?.[0] || null)}
+                    className="w-full text-xs text-neutral-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border file:border-[#313131] file:bg-[#1F1F1F] file:text-xs file:font-semibold file:text-white cursor-pointer"
+                  />
+                </div>
+                <input
+                  type="url"
+                  value={adImageUrl}
+                  onChange={(e) => setAdImageUrl(e.target.value)}
+                  placeholder="Or paste R2 / HTTPS banner image URL"
+                  className={inputClass}
+                />
+                <input
+                  type="text"
+                  value={adTitle}
+                  onChange={(e) => setAdTitle(e.target.value)}
+                  placeholder="Business name or ad title"
+                  className={inputClass}
+                />
+                <input
+                  type="url"
+                  value={adUrl}
+                  onChange={(e) => setAdUrl(e.target.value)}
+                  placeholder="Click action URL (https://wa.me/...)"
+                  className={inputClass}
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <select
+                    value={adMandal}
+                    onChange={(e) => setAdMandal(e.target.value)}
+                    className={inputClass}
+                  >
+                    <option value="All">All Mandals</option>
+                    {mandals.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={adType}
+                    onChange={(e) => setAdType(e.target.value)}
+                    className={inputClass}
+                  >
+                    <option value="standard">Standard Banner</option>
+                    <option value="slider">Slider Ad (Up to 4 images)</option>
+                    <option value="fullpage">Full Page Vertical Ad</option>
+                    <option value="detail">News Detail Ad (Up to 4 images)</option>
+                  </select>
+                </div>
+                {adType !== "detail" && (
+                  <div>
+                    <label className="text-xs font-medium text-neutral-300 block mb-2">
+                      Insert After News Count
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={adAfterNews}
+                      onChange={(e) => setAdAfterNews(Number(e.target.value))}
+                      className={inputClass}
+                    />
+                  </div>
+                )}
+                {(adType === "slider" || adType === "detail") && (
+                  <div className="p-3 rounded-xl bg-[#1F1F1F] border border-[#313131] flex flex-col gap-3">
+                    <div className="text-xs font-semibold text-amber-400">
+                      Extra Carousel Images (Images 2, 3, 4)
+                    </div>
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} className="grid grid-cols-1 gap-2">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            const next = [...extraFiles];
+                            next[i] = e.target.files?.[0] || null;
+                            setExtraFiles(next);
+                          }}
+                          className="text-xs text-neutral-300"
+                        />
+                        <input
+                          type="url"
+                          value={extraUrls[i]}
+                          onChange={(e) => {
+                            const next = [...extraUrls];
+                            next[i] = e.target.value;
+                            setExtraUrls(next);
+                          }}
+                          placeholder={`Image ${i + 2} URL`}
+                          className={inputClass}
                         />
                       </div>
                     ))}
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setApproval(r.uid, "approved")}
-                    className="px-3 py-1.5 rounded-lg bg-green-600 text-white text-xs font-bold"
-                  >
-                    ✓ Approve
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setApproval(r.uid, "rejected")}
-                    className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold"
-                  >
-                    ✕ Reject
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => printReporterDossier(r)}
-                    className="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold"
-                  >
-                    📄 Print / Download KYC &amp; Terms Proof (PDF)
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {tab === "ads" && (
-          <div className="flex flex-col gap-5">
-            <div className="rounded-xl bg-[#162032] border border-[#24324a] p-5 flex flex-col gap-3">
-              <h2 className="text-base font-bold text-[#facc15]">
-                Add Advertisement (యాడ్ జోడించండి)
-              </h2>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => setAdFile(e.target.files?.[0] || null)}
-                className="text-xs"
-              />
-              <input
-                type="url"
-                value={adImageUrl}
-                onChange={(e) => setAdImageUrl(e.target.value)}
-                placeholder="OR Banner Image URL (Optional)"
-                className="px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-700 text-sm"
-              />
-              <input
-                type="text"
-                value={adTitle}
-                onChange={(e) => setAdTitle(e.target.value)}
-                placeholder="Title / Business Name (Optional)"
-                className="px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-700 text-sm"
-              />
-              <input
-                type="url"
-                value={adUrl}
-                onChange={(e) => setAdUrl(e.target.value)}
-                placeholder="Click Action Link (https://wa.me/...)"
-                className="px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-700 text-sm"
-              />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <select
-                  value={adMandal}
-                  onChange={(e) => setAdMandal(e.target.value)}
-                  className="px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-700 text-sm"
+                  </div>
+                )}
+                <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={adActive}
+                    onChange={(e) => setAdActive(e.target.checked)}
+                    className="rounded border-[#313131] bg-[#1F1F1F]"
+                  />
+                  <span>Activate immediately</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={publishAd}
+                  className="px-3 py-2.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-sm font-semibold transition-colors duration-300 cursor-pointer"
                 >
-                  <option value="All">All Mandals</option>
-                  {mandals.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={adType}
-                  onChange={(e) => setAdType(e.target.value)}
-                  className="px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-700 text-sm"
-                >
-                  <option value="standard">Standard Ad (సింగిల్ బ్యానర్)</option>
-                  <option value="slider">Slider Ad (4 ఇమేజ్‌ల వరకు)</option>
-                  <option value="fullpage">Full-Page Vertical Ad (నిలువు యాడ్)</option>
-                  <option value="detail">News Detail Ad (వార్త పేజీ స్క్రోల్ యాడ్ - 4 వరకు)</option>
-                </select>
+                  Publish Advertisement
+                </button>
+                {adMsg && <p className="text-xs text-emerald-400">{adMsg}</p>}
               </div>
-              {adType !== "detail" && (
+
+              <div className="xl:col-span-7 rounded-2xl bg-[#181818] border border-[#272727] p-6 flex flex-col gap-4">
+                <h2 className="text-base font-semibold text-white">
+                  Active &amp; Paused Advertisements ({ads.length})
+                </h2>
+                {ads.length === 0 ? (
+                  <p className="text-sm text-neutral-400">No advertisements created yet.</p>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {ads.map((a) => (
+                      <div
+                        key={a.adId}
+                        className="rounded-xl bg-[#1F1F1F] border border-[#272727] p-3 flex flex-wrap justify-between items-center gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <img
+                            src={a.imageUrl}
+                            alt={a.title}
+                            className="w-20 h-14 object-cover rounded-lg border border-[#313131] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-white truncate">
+                              {a.title || "Untitled Advertisement"}
+                            </div>
+                            <div className="text-xs text-neutral-400">
+                              {a.adType} • {a.targetMandal} •{" "}
+                              <span
+                                className={
+                                  a.isActive ? "text-emerald-400" : "text-neutral-500"
+                                }
+                              >
+                                {a.isActive ? "Active" : "Paused"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api(`/admin/ads/${a.adId}`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ isActive: !a.isActive }),
+                              });
+                              await loadAll(token);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-[#272727] hover:bg-[#313131] border border-[#313131] text-xs font-semibold text-white transition-colors duration-300 cursor-pointer"
+                          >
+                            {a.isActive ? "Pause" : "Enable"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api(`/admin/ads/${a.adId}`, { method: "DELETE" });
+                              await loadAll(token);
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-semibold text-white transition-colors duration-300 cursor-pointer"
+                          >
+                            <Icon name="trash" className="w-3.5 h-3.5" />
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === "locations" && (
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+              <div className="xl:col-span-4 rounded-2xl bg-[#181818] border border-[#272727] p-6 flex flex-col gap-4 h-fit">
+                <h2 className="text-base font-semibold text-white">
+                  Add District or Mandal
+                </h2>
                 <div>
-                  <label className="text-xs text-slate-300 block mb-1">
-                    Show After How Many News Posts
+                  <label className="text-xs font-medium text-neutral-300 block mb-2">
+                    Select District
+                  </label>
+                  <select
+                    value={distSelect}
+                    onChange={(e) => setDistSelect(e.target.value)}
+                    className={inputClass}
+                  >
+                    {districts.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                    <option value="__NEW__">+ Add New District</option>
+                  </select>
+                </div>
+                {distSelect === "__NEW__" && (
+                  <input
+                    type="text"
+                    value={newDist}
+                    onChange={(e) => setNewDist(e.target.value)}
+                    placeholder="కొత్త జిల్లా పేరు"
+                    className={inputClass}
+                  />
+                )}
+                <div>
+                  <label className="text-xs font-medium text-neutral-300 block mb-2">
+                    Mandal Name
                   </label>
                   <input
-                    type="number"
-                    min={1}
-                    value={adAfterNews}
-                    onChange={(e) => setAdAfterNews(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-700 text-sm"
+                    type="text"
+                    value={mandalInput}
+                    onChange={(e) => setMandalInput(e.target.value)}
+                    placeholder="మండలం పేరు"
+                    className={inputClass}
                   />
-                </div>
-              )}
-              {(adType === "slider" || adType === "detail") && (
-                <div className="p-3 rounded-lg border border-dashed border-slate-600 flex flex-col gap-2">
-                  <div className="text-xs font-bold text-[#facc15]">
-                    Extra Images (Image 2, 3, 4 - Optional)
-                  </div>
-                  {[0, 1, 2].map((i) => (
-                    <div key={i} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => {
-                          const next = [...extraFiles];
-                          next[i] = e.target.files?.[0] || null;
-                          setExtraFiles(next);
-                        }}
-                        className="text-xs"
-                      />
-                      <input
-                        type="url"
-                        value={extraUrls[i]}
-                        onChange={(e) => {
-                          const next = [...extraUrls];
-                          next[i] = e.target.value;
-                          setExtraUrls(next);
-                        }}
-                        placeholder={`Image ${i + 2} URL`}
-                        className="px-3 py-1.5 rounded-lg bg-[#0f172a] border border-slate-700 text-xs"
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-              <label className="flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  checked={adActive}
-                  onChange={(e) => setAdActive(e.target.checked)}
-                />
-                Active
-              </label>
-              <button
-                type="button"
-                onClick={publishAd}
-                className="px-4 py-2 rounded-lg bg-[#dc2626] text-white text-sm font-bold w-fit"
-              >
-                Publish Ad
-              </button>
-              {adMsg && <p className="text-xs text-green-400">{adMsg}</p>}
-            </div>
-
-            <div className="rounded-xl bg-[#162032] border border-[#24324a] p-5">
-              <h2 className="text-base font-bold text-[#facc15] mb-3">
-                Existing Advertisements
-              </h2>
-              {ads.map((a) => (
-                <div
-                  key={a.adId}
-                  className="py-3 border-b border-slate-800 flex justify-between items-center gap-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={a.imageUrl}
-                      alt={a.title}
-                      className="w-20 h-12 object-cover rounded-md"
-                    />
-                    <div className="text-sm">
-                      <strong>{a.title || "Untitled Ad"}</strong> ({a.isActive ? "Active" : "Off"})
-                      <div className="text-xs text-slate-400">
-                        Type: {a.adType} • Mandal: {a.targetMandal}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await api(`/admin/ads/${a.adId}`, {
-                          method: "PATCH",
-                          body: JSON.stringify({ isActive: !a.isActive }),
-                        });
-                        await loadAll(token);
-                      }}
-                      className="px-3 py-1 rounded bg-sky-600 text-xs font-bold"
-                    >
-                      {a.isActive ? "Turn Off" : "Turn On"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await api(`/admin/ads/${a.adId}`, { method: "DELETE" });
-                        await loadAll(token);
-                      }}
-                      className="px-3 py-1 rounded bg-red-600 text-xs font-bold"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {tab === "locations" && (
-          <div className="flex flex-col gap-5">
-            <div className="rounded-xl bg-[#162032] border border-[#24324a] p-5 flex flex-col gap-3">
-              <h2 className="text-base font-bold text-[#facc15]">
-                Manage Districts &amp; Mandals
-              </h2>
-              <select
-                value={distSelect}
-                onChange={(e) => setDistSelect(e.target.value)}
-                className="px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-700 text-sm"
-              >
-                {districts.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-                <option value="__NEW__">+ Add New District</option>
-              </select>
-              {distSelect === "__NEW__" && (
-                <input
-                  type="text"
-                  value={newDist}
-                  onChange={(e) => setNewDist(e.target.value)}
-                  placeholder="కొత్త జిల్లా పేరు"
-                  className="px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-700 text-sm"
-                />
-              )}
-              <input
-                type="text"
-                value={mandalInput}
-                onChange={(e) => setMandalInput(e.target.value)}
-                placeholder="మండలం పేరు"
-                className="px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-700 text-sm"
-              />
-              <button
-                type="button"
-                onClick={addLocation}
-                className="px-4 py-2 rounded-lg bg-[#dc2626] text-white text-sm font-bold w-fit"
-              >
-                Add Mandal
-              </button>
-              {locMsg && <p className="text-xs text-green-400">{locMsg}</p>}
-            </div>
-
-            <div className="rounded-xl bg-[#162032] border border-[#24324a] p-5 flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-[#facc15]">
-                  Districts &amp; Mandals Hierarchy ({groupedLocations.length} Districts •{" "}
-                  {locations.length} Mandals)
-                </h2>
-                <span className="text-xs text-slate-400">
-                  1 Public Reporter / Mandal • Unlimited Poster Makers
-                </span>
-              </div>
-
-              {groupedLocations.map(([districtName, mandalItems]) => {
-                const assignedCount = mandalItems.filter((l) =>
-                  reporters.some(
-                    (r) =>
-                      r.district === l.district &&
-                      r.mandal === l.mandal &&
-                      r.accountType !== "poster_maker" &&
-                      r.approvalStatus !== "rejected"
-                  )
-                ).length;
-
-                return (
-                  <details
-                    key={districtName}
-                    className="rounded-lg bg-[#0f172a] border border-slate-800 overflow-hidden"
-                  >
-                    <summary className="px-4 py-3 cursor-pointer flex flex-wrap items-center justify-between gap-2 hover:bg-[#1e293b]/50 select-none">
-                      <span className="font-bold text-sm text-white">
-                        {districtName}
-                      </span>
-                      <span className="flex items-center gap-2 text-xs">
-                        <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-                          {mandalItems.length} Mandals
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full bg-amber-900/50 text-amber-300">
-                          {assignedCount} Assigned
-                        </span>
-                      </span>
-                    </summary>
-
-                    <div className="border-t border-slate-800 divide-y divide-slate-800/70">
-                      {mandalItems.map((l) => {
-                        const assignedReporter = reporters.find(
-                          (r) =>
-                            r.district === l.district &&
-                            r.mandal === l.mandal &&
-                            r.accountType !== "poster_maker" &&
-                            r.approvalStatus !== "rejected"
-                        );
-                        const posterMakerCount = reporters.filter(
-                          (r) =>
-                            r.district === l.district &&
-                            r.mandal === l.mandal &&
-                            r.accountType === "poster_maker"
-                        ).length;
-
-                        return (
-                          <div
-                            key={l.id}
-                            className="px-4 py-2.5 flex flex-wrap justify-between items-center gap-2 text-sm"
-                          >
-                            <div className="flex flex-wrap items-center gap-2">
-                              <strong className="text-slate-100">{l.mandal}</strong>
-                              {assignedReporter ? (
-                                <span className="px-2 py-0.5 rounded-full bg-amber-900/60 text-amber-200 text-[11px] font-semibold">
-                                  Reporter: {assignedReporter.name} (
-                                  {assignedReporter.approvalStatus})
-                                </span>
-                              ) : (
-                                <span className="px-2 py-0.5 rounded-full bg-emerald-900/50 text-emerald-300 text-[11px] font-semibold">
-                                  Open for Reporter
-                                </span>
-                              )}
-                              {posterMakerCount > 0 && (
-                                <span className="px-2 py-0.5 rounded-full bg-sky-900/50 text-sky-300 text-[11px]">
-                                  {posterMakerCount} Poster Maker
-                                  {posterMakerCount > 1 ? "s" : ""}
-                                </span>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await api(`/admin/locations/${l.id}`, {
-                                  method: "DELETE",
-                                });
-                                await loadAll(token);
-                              }}
-                              className="px-3 py-1 rounded bg-red-600/90 hover:bg-red-600 text-xs font-bold"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </details>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {tab === "news" && (
-          <div className="rounded-xl bg-[#162032] border border-[#24324a] p-5">
-            <h2 className="text-base font-bold text-[#facc15] mb-3">
-              Active News Posts (Last 15 Days)
-            </h2>
-            {newsList.map((p) => (
-              <div
-                key={p.postId}
-                className="py-3 border-b border-slate-800 flex justify-between items-center gap-3"
-              >
-                <div className="flex items-center gap-3">
-                  {p.imageUrl && (
-                    <img
-                      src={p.imageUrl}
-                      alt={p.headline}
-                      className="w-20 h-12 object-cover rounded-md"
-                    />
-                  )}
-                  <div className="text-sm">
-                    <strong>{p.headline}</strong>
-                    <div className="text-xs text-slate-400">
-                      {p.mandal} • {p.district} • By {p.reporterName} • 👁 {p.viewsCount} views
-                    </div>
-                  </div>
                 </div>
                 <button
                   type="button"
-                  onClick={async () => {
-                    await api(`/admin/news/${p.postId}`, { method: "DELETE" });
-                    await loadAll(token);
-                  }}
-                  className="px-3 py-1 rounded bg-red-600 text-xs font-bold"
+                  onClick={addLocation}
+                  className="px-3 py-2.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-sm font-semibold transition-colors duration-300 cursor-pointer"
                 >
-                  Delete
+                  Add Mandal
                 </button>
+                {locMsg && <p className="text-xs text-emerald-400">{locMsg}</p>}
               </div>
-            ))}
-          </div>
-        )}
-      </main>
+
+              <div className="xl:col-span-8 rounded-2xl bg-[#181818] border border-[#272727] p-6 flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-semibold text-white">
+                      Districts &amp; Mandals Hierarchy
+                    </h2>
+                    <p className="text-xs text-neutral-400">
+                      {groupedLocations.length} Districts • {locations.length} Mandals • 1 Public Reporter per Mandal
+                    </p>
+                  </div>
+                  <div className="relative w-full sm:w-64">
+                    <Icon
+                      name="search"
+                      className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2"
+                    />
+                    <input
+                      type="text"
+                      value={locationQuery}
+                      onChange={(e) => setLocationQuery(e.target.value)}
+                      placeholder="Filter district or mandal..."
+                      className={`${inputClass} pl-9`}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {groupedLocations.map(([districtName, mandalItems]) => {
+                    const assignedCount = mandalItems.filter((l) =>
+                      reporters.some(
+                        (r) =>
+                          r.district === l.district &&
+                          r.mandal === l.mandal &&
+                          r.accountType !== "poster_maker" &&
+                          r.approvalStatus !== "rejected"
+                      )
+                    ).length;
+
+                    return (
+                      <details
+                        key={districtName}
+                        className="rounded-xl bg-[#1F1F1F] border border-[#272727] overflow-hidden"
+                      >
+                        <summary className="px-4 py-3 cursor-pointer flex flex-wrap items-center justify-between gap-2 hover:bg-[#272727]/60 transition-colors duration-300 select-none">
+                          <span className="font-semibold text-sm text-white">
+                            {districtName}
+                          </span>
+                          <span className="flex items-center gap-2 text-xs">
+                            <span className="px-2 py-0.5 rounded-full bg-[#272727] text-neutral-300 font-mono">
+                              {mandalItems.length} Mandals
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono">
+                              {assignedCount} Assigned
+                            </span>
+                          </span>
+                        </summary>
+
+                        <div className="p-2 flex flex-col gap-2 border-t border-[#272727]">
+                          {mandalItems.map((l) => {
+                            const assignedReporter = reporters.find(
+                              (r) =>
+                                r.district === l.district &&
+                                r.mandal === l.mandal &&
+                                r.accountType !== "poster_maker" &&
+                                r.approvalStatus !== "rejected"
+                            );
+                            const posterMakerCount = reporters.filter(
+                              (r) =>
+                                r.district === l.district &&
+                                r.mandal === l.mandal &&
+                                r.accountType === "poster_maker"
+                            ).length;
+
+                            return (
+                              <div
+                                key={l.id}
+                                className="rounded-lg bg-[#181818] border border-[#272727] px-3 py-2 flex flex-wrap justify-between items-center gap-2 text-sm"
+                              >
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-medium text-neutral-100">
+                                    {l.mandal}
+                                  </span>
+                                  {assignedReporter ? (
+                                    <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-xs font-medium">
+                                      Reporter: {assignedReporter.name} ({assignedReporter.approvalStatus})
+                                    </span>
+                                  ) : (
+                                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-medium">
+                                      Open
+                                    </span>
+                                  )}
+                                  {posterMakerCount > 0 && (
+                                    <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 text-xs">
+                                      {posterMakerCount} Poster Maker{posterMakerCount > 1 ? "s" : ""}
+                                    </span>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await api(`/admin/locations/${l.id}`, {
+                                      method: "DELETE",
+                                    });
+                                    await loadAll(token);
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-[#272727] hover:bg-[#DC2626] text-xs font-semibold text-neutral-300 hover:text-white transition-colors duration-300 cursor-pointer"
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </details>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === "news" && (
+            <div className="rounded-2xl bg-[#181818] border border-[#272727] p-6 flex flex-col gap-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-semibold text-white">
+                  Active News Posts (15 Day Window)
+                </h2>
+                <span className="text-xs font-mono text-neutral-400">
+                  {newsList.length} posts
+                </span>
+              </div>
+              {newsList.length === 0 ? (
+                <p className="text-sm text-neutral-400">No active news posts.</p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {newsList.map((p) => (
+                    <div
+                      key={p.postId}
+                      className="rounded-xl bg-[#1F1F1F] border border-[#272727] p-3 flex justify-between items-center gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {p.imageUrl && (
+                          <img
+                            src={p.imageUrl}
+                            alt={p.headline}
+                            className="w-20 h-14 object-cover rounded-lg border border-[#313131] shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-white truncate">
+                            {p.headline}
+                          </div>
+                          <div className="text-xs text-neutral-400 truncate mt-0.5">
+                            {p.mandal} • {p.district} • {p.reporterName}
+                          </div>
+                          <div className="inline-flex items-center gap-1 text-xs font-mono text-neutral-400 mt-1">
+                            <Icon name="eye" className="w-3.5 h-3.5" />
+                            <span>{p.viewsCount} views</span>
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await api(`/admin/news/${p.postId}`, { method: "DELETE" });
+                          await loadAll(token);
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-semibold text-white transition-colors duration-300 cursor-pointer shrink-0"
+                      >
+                        <Icon name="trash" className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }
