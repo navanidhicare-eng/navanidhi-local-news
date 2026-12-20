@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { pool } from "../config/db";
-import { requireAdmin } from "../middleware/auth";
+import { hashPassword, requireAdmin } from "../middleware/auth";
 import { getCashfreeEnv } from "../services/cashfree";
 import { deletePublicR2Url } from "../services/r2";
 import { redisBumpVersion } from "../services/redis";
@@ -301,6 +301,172 @@ adminRoutes.patch("/admin/reporters/:uid/approval", async (c) => {
   if (rows.length === 0) return c.json({ error: "Reporter not found" }, 404);
   await redisBumpVersion("ver:locations");
   return c.json({ reporter: rows[0] });
+});
+
+adminRoutes.post("/admin/reporters", async (c) => {
+  const adminUid = await requireAdmin(c.req.header("Authorization"));
+  if (!adminUid) return c.json({ error: "Admin access required" }, 403);
+
+  const body = await c.req.json<{
+    name?: string;
+    email?: string;
+    password?: string;
+    phone?: string;
+    district?: string;
+    mandal?: string;
+    accountType?: string;
+    customBrandName?: string;
+    paymentPlan?: string;
+    durationDays?: number;
+  }>().catch(() => null);
+
+  const name = sanitizeText(body?.name || "", 80);
+  const email = (body?.email || "").trim().toLowerCase();
+  const password = body?.password || "";
+  const phone = sanitizeText(body?.phone || "", 20);
+  const district = sanitizeText(body?.district || "", 80);
+  const mandal = sanitizeText(body?.mandal || "", 80);
+  const accountType = body?.accountType === "poster_maker" ? "poster_maker" : "reporter";
+  const customBrandName =
+    accountType === "poster_maker" ? sanitizeText(body?.customBrandName || "", 80) : "";
+  const paymentPlan = body?.paymentPlan === "yearly" ? "yearly" : "monthly";
+  const rawDays = Number(body?.durationDays);
+  const durationDays =
+    Number.isFinite(rawDays) && rawDays >= 1
+      ? Math.min(3650, Math.trunc(rawDays))
+      : paymentPlan === "yearly"
+        ? 365
+        : 30;
+
+  if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return c.json({ error: "Valid name and email are required" }, 400);
+  }
+  if (password.length < 6) {
+    return c.json({ error: "Password must be at least 6 characters" }, 400);
+  }
+  if (!district || !mandal) {
+    return c.json({ error: "District and mandal are required" }, 400);
+  }
+
+  const emailTaken = await pool.query(
+    `SELECT 1 FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+    [email]
+  );
+  if (emailTaken.rows.length > 0) {
+    return c.json({ error: "Email already registered" }, 409);
+  }
+
+  if (accountType === "reporter") {
+    const mandalTaken = await pool.query(
+      `SELECT 1 FROM users
+       WHERE district = $1 AND mandal = $2
+         AND role = 'reporter'
+         AND COALESCE(account_type, 'reporter') = 'reporter'
+         AND approval_status IN ('pending', 'approved')
+       LIMIT 1`,
+      [district, mandal]
+    );
+    if (mandalTaken.rows.length > 0) {
+      return c.json(
+        { error: "This mandal already has an active/pending reporter" },
+        409
+      );
+    }
+  }
+
+  const uid = randomUUID();
+  const passwordHash = hashPassword(password);
+  const designation = accountType === "poster_maker" ? "Poster Maker" : "News Reporter";
+
+  const { rows } = await pool.query(
+    `INSERT INTO users (
+       uid, email, password_hash, name, designation, phone, photo_url,
+       district, mandal, role, is_subscribed, subscription_expiry,
+       aadhar_front_url, aadhar_back_url, payment_proof_url, payment_plan,
+       approval_status, terms_accepted_at, terms_version, account_type, custom_brand_name
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, '', $7, $8, 'reporter', TRUE, NOW() + make_interval(days => $9),
+             '', '', 'admin_manual', $10, 'approved', NOW(), 'admin_manual', $11, $12)
+     RETURNING uid, email, name, designation, phone, photo_url, district, mandal, role,
+               is_subscribed, subscription_expiry, aadhar_front_url, aadhar_back_url,
+               payment_proof_url, payment_plan, approval_status, created_at, terms_accepted_at, terms_version,
+               account_type, custom_brand_name`,
+    [
+      uid,
+      email,
+      passwordHash,
+      name,
+      designation,
+      phone,
+      district,
+      mandal,
+      durationDays,
+      paymentPlan,
+      accountType,
+      customBrandName,
+    ]
+  );
+
+  if (accountType === "reporter") {
+    await redisBumpVersion("ver:locations");
+  }
+  return c.json({ reporter: mapUserRow(rows[0], true) }, 201);
+});
+
+adminRoutes.patch("/admin/reporters/:uid/subscription", async (c) => {
+  const adminUid = await requireAdmin(c.req.header("Authorization"));
+  if (!adminUid) return c.json({ error: "Admin access required" }, 403);
+
+  const uid = c.req.param("uid");
+  const body = await c.req.json<{
+    action?: "extend" | "deactivate";
+    plan?: "monthly" | "yearly" | "custom";
+    days?: number;
+  }>().catch(() => null);
+
+  if (body?.action === "deactivate") {
+    const { rows } = await pool.query(
+      `UPDATE users
+       SET is_subscribed = FALSE
+       WHERE uid = $1 AND role = 'reporter'
+       RETURNING uid, email, name, designation, phone, photo_url, district, mandal, role,
+                 is_subscribed, subscription_expiry, aadhar_front_url, aadhar_back_url,
+                 payment_proof_url, payment_plan, approval_status, created_at, terms_accepted_at, terms_version,
+                 account_type, custom_brand_name`,
+      [uid]
+    );
+    if (rows.length === 0) return c.json({ error: "Reporter not found" }, 404);
+    await redisBumpVersion("ver:locations");
+    return c.json({ reporter: mapUserRow(rows[0], true) });
+  }
+
+  const plan = body?.plan === "yearly" ? "yearly" : body?.plan === "custom" ? "custom" : "monthly";
+  const rawDays = Number(body?.days);
+  const days =
+    plan === "yearly"
+      ? 365
+      : plan === "custom"
+        ? Math.max(1, Math.min(3650, Math.trunc(Number.isFinite(rawDays) ? rawDays : 30)))
+        : 30;
+  const planLabel = plan === "yearly" || days >= 365 ? "yearly" : "monthly";
+
+  const { rows } = await pool.query(
+    `UPDATE users
+     SET is_subscribed = TRUE,
+         approval_status = CASE WHEN approval_status = 'pending' THEN 'approved' ELSE approval_status END,
+         payment_plan = $2,
+         payment_proof_url = COALESCE(NULLIF(payment_proof_url, ''), 'admin_manual'),
+         subscription_expiry = GREATEST(COALESCE(subscription_expiry, NOW()), NOW()) + make_interval(days => $3)
+     WHERE uid = $1 AND role = 'reporter'
+     RETURNING uid, email, name, designation, phone, photo_url, district, mandal, role,
+               is_subscribed, subscription_expiry, aadhar_front_url, aadhar_back_url,
+               payment_proof_url, payment_plan, approval_status, created_at, terms_accepted_at, terms_version,
+               account_type, custom_brand_name`,
+    [uid, planLabel, days]
+  );
+  if (rows.length === 0) return c.json({ error: "Reporter not found" }, 404);
+  await redisBumpVersion("ver:locations");
+  return c.json({ reporter: mapUserRow(rows[0], true) });
 });
 
 adminRoutes.put("/admin/app-version", async (c) => {

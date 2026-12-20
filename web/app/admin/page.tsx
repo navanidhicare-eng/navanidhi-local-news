@@ -15,6 +15,7 @@ interface ReporterItem {
   district: string;
   mandal: string;
   isSubscribed: boolean;
+  subscriptionExpiry?: string | null;
   aadharFrontUrl: string;
   aadharBackUrl: string;
   paymentProofUrl: string;
@@ -235,6 +236,22 @@ export default function AdminDashboardPage() {
   const [reporterMandalFilter, setReporterMandalFilter] = useState("All");
   const [reporterQuery, setReporterQuery] = useState("");
   const [selectedReporterUid, setSelectedReporterUid] = useState<string | null>(null);
+  const [subBusyUid, setSubBusyUid] = useState<string | null>(null);
+  const [customSubDays, setCustomSubDays] = useState("30");
+  const [subFeedback, setSubFeedback] = useState("");
+  const [showAddReporter, setShowAddReporter] = useState(false);
+  const [addName, setAddName] = useState("");
+  const [addEmail, setAddEmail] = useState("");
+  const [addPassword, setAddPassword] = useState("");
+  const [addPhone, setAddPhone] = useState("");
+  const [addAccountType, setAddAccountType] = useState<"reporter" | "poster_maker">("reporter");
+  const [addBrandName, setAddBrandName] = useState("");
+  const [addDistrict, setAddDistrict] = useState("");
+  const [addMandal, setAddMandal] = useState("");
+  const [addPlan, setAddPlan] = useState<"monthly" | "yearly" | "custom">("monthly");
+  const [addDays, setAddDays] = useState("30");
+  const [addReporterBusy, setAddReporterBusy] = useState(false);
+  const [addReporterError, setAddReporterError] = useState("");
   const [ads, setAds] = useState<AdItem[]>([]);
   const [locations, setLocations] = useState<LocationItem[]>([]);
   const [locationQuery, setLocationQuery] = useState("");
@@ -486,6 +503,77 @@ export default function AdminDashboardPage() {
       await loadAll(token);
     } finally {
       setApprovingUid(null);
+    }
+  }
+
+  async function updateReporterSubscription(
+    uid: string,
+    payload: { action: "extend" | "deactivate"; plan?: "monthly" | "yearly" | "custom"; days?: number }
+  ) {
+    setSubBusyUid(uid);
+    setSubFeedback("");
+    try {
+      const res = await api(`/admin/reporters/${uid}/subscription`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      });
+      if (res?.reporter) {
+        setReporters((prev) =>
+          prev.map((item) => (item.uid === uid ? res.reporter : item))
+        );
+      }
+      setSubFeedback(
+        payload.action === "deactivate"
+          ? "Subscription deactivated."
+          : "Subscription updated successfully."
+      );
+      await loadAll(token);
+    } catch (err: unknown) {
+      setSubFeedback(err instanceof Error ? err.message : "Failed to update subscription");
+    } finally {
+      setSubBusyUid(null);
+    }
+  }
+
+  async function createManualReporter(e: React.FormEvent) {
+    e.preventDefault();
+    setAddReporterBusy(true);
+    setAddReporterError("");
+    try {
+      const days =
+        addPlan === "yearly"
+          ? 365
+          : addPlan === "custom"
+            ? Math.max(1, Number(addDays) || 30)
+            : 30;
+      await api("/admin/reporters", {
+        method: "POST",
+        body: JSON.stringify({
+          name: addName.trim(),
+          email: addEmail.trim(),
+          password: addPassword,
+          phone: addPhone.trim(),
+          district: addDistrict || districts[0] || "",
+          mandal: addMandal,
+          accountType: addAccountType,
+          customBrandName: addBrandName.trim(),
+          paymentPlan: addPlan === "yearly" ? "yearly" : "monthly",
+          durationDays: days,
+        }),
+      });
+      setShowAddReporter(false);
+      setAddName("");
+      setAddEmail("");
+      setAddPassword("");
+      setAddPhone("");
+      setAddBrandName("");
+      setAddPlan("monthly");
+      setAddDays("30");
+      await loadAll(token);
+    } catch (err: unknown) {
+      setAddReporterError(err instanceof Error ? err.message : "Failed to add reporter");
+    } finally {
+      setAddReporterBusy(false);
     }
   }
 
@@ -1030,9 +1118,26 @@ export default function AdminDashboardPage() {
                       </button>
                     ))}
                   </div>
-                  <span className="text-xs font-mono text-neutral-400">
-                    Showing {filteredReporters.length} of {reporters.length} users
-                  </span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-xs font-mono text-neutral-400">
+                      Showing {filteredReporters.length} of {reporters.length} users
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstDist = districts[0] || "";
+                        const firstMandal =
+                          locations.find((l) => l.district === firstDist)?.mandal || "";
+                        setAddDistrict(firstDist);
+                        setAddMandal(firstMandal);
+                        setAddReporterError("");
+                        setShowAddReporter(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-semibold transition-colors duration-300 cursor-pointer"
+                    >
+                      <span>+ Add Reporter / Sub</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1265,6 +1370,102 @@ export default function AdminDashboardPage() {
                         </div>
                       )}
 
+                      <div className="rounded-xl bg-[#1F1F1F] border border-[#2A2A2A] p-3.5 flex flex-col gap-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold text-neutral-200">
+                              Manual Subscription
+                            </span>
+                            <span
+                              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                                r.isSubscribed
+                                  ? "bg-emerald-950/60 text-emerald-300 border-emerald-800/60"
+                                  : "bg-red-950/60 text-red-300 border-red-800/60"
+                              }`}
+                            >
+                              {r.isSubscribed ? "ACTIVE" : "INACTIVE"}
+                            </span>
+                          </div>
+                          <span className="text-xs font-mono text-neutral-400">
+                            Expiry:{" "}
+                            {r.subscriptionExpiry
+                              ? new Date(r.subscriptionExpiry).toLocaleDateString()
+                              : "Not set"}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={subBusyUid === r.uid}
+                            onClick={() =>
+                              updateReporterSubscription(r.uid, {
+                                action: "extend",
+                                plan: "monthly",
+                              })
+                            }
+                            className="px-2.5 py-1.5 rounded-lg bg-[#272727] hover:bg-[#323232] border border-[#3A3A3A] text-neutral-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            +30 Days (Monthly)
+                          </button>
+                          <button
+                            type="button"
+                            disabled={subBusyUid === r.uid}
+                            onClick={() =>
+                              updateReporterSubscription(r.uid, {
+                                action: "extend",
+                                plan: "yearly",
+                              })
+                            }
+                            className="px-2.5 py-1.5 rounded-lg bg-[#272727] hover:bg-[#323232] border border-[#3A3A3A] text-neutral-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            +1 Year (Yearly)
+                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              min={1}
+                              max={3650}
+                              value={customSubDays}
+                              onChange={(e) => setCustomSubDays(e.target.value)}
+                              className="w-20 rounded-lg bg-[#141414] border border-[#313131] px-2.5 py-1 text-xs text-white focus:outline-none focus:border-[#DC2626]"
+                              placeholder="Days"
+                            />
+                            <button
+                              type="button"
+                              disabled={subBusyUid === r.uid}
+                              onClick={() =>
+                                updateReporterSubscription(r.uid, {
+                                  action: "extend",
+                                  plan: "custom",
+                                  days: Math.max(1, Number(customSubDays) || 30),
+                                })
+                              }
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              Add Days
+                            </button>
+                          </div>
+                          {r.isSubscribed && (
+                            <button
+                              type="button"
+                              disabled={subBusyUid === r.uid}
+                              onClick={() =>
+                                updateReporterSubscription(r.uid, {
+                                  action: "deactivate",
+                                })
+                              }
+                              className="px-2.5 py-1.5 rounded-lg bg-red-950/70 hover:bg-red-900/70 border border-red-800/60 text-red-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            >
+                              Deactivate
+                            </button>
+                          )}
+                        </div>
+                        {subFeedback && (
+                          <p className="text-xs text-emerald-300">{subFeedback}</p>
+                        )}
+                      </div>
+
                       {kycImages.length > 0 ? (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           {kycImages.map(([label, url]) => (
@@ -1332,6 +1533,230 @@ export default function AdminDashboardPage() {
                   </div>
                 );
               })()}
+
+              {showAddReporter && (
+                <div
+                  className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+                  onClick={() => setShowAddReporter(false)}
+                >
+                  <form
+                    onSubmit={createManualReporter}
+                    className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-[#181818] border border-[#272727] p-6 flex flex-col gap-4 shadow-2xl"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between border-b border-[#272727] pb-3">
+                      <div>
+                        <h3 className="text-base font-semibold text-white">
+                          Add Reporter / Manual Subscription
+                        </h3>
+                        <p className="text-xs text-neutral-400 mt-0.5">
+                          Creates an approved account with active subscription without Cashfree
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddReporter(false)}
+                        className="p-2 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-[#313131] text-neutral-300 cursor-pointer"
+                      >
+                        <Icon name="x" className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-300 mb-1">
+                          Full Name
+                        </label>
+                        <input
+                          required
+                          value={addName}
+                          onChange={(e) => setAddName(e.target.value)}
+                          placeholder="Reporter Name"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-300 mb-1">
+                          Phone
+                        </label>
+                        <input
+                          value={addPhone}
+                          onChange={(e) => setAddPhone(e.target.value)}
+                          placeholder="9848032145"
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-300 mb-1">
+                          Email
+                        </label>
+                        <input
+                          required
+                          type="email"
+                          value={addEmail}
+                          onChange={(e) => setAddEmail(e.target.value)}
+                          placeholder="reporter@navanidhinews.in"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-300 mb-1">
+                          Password (min 6 chars)
+                        </label>
+                        <input
+                          required
+                          minLength={6}
+                          type="password"
+                          value={addPassword}
+                          onChange={(e) => setAddPassword(e.target.value)}
+                          placeholder="••••••••"
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-300 mb-1">
+                          Role
+                        </label>
+                        <select
+                          value={addAccountType}
+                          onChange={(e) =>
+                            setAddAccountType(
+                              e.target.value === "poster_maker"
+                                ? "poster_maker"
+                                : "reporter"
+                            )
+                          }
+                          className={inputClass}
+                        >
+                          <option value="reporter">Public Reporter</option>
+                          <option value="poster_maker">Poster Maker</option>
+                        </select>
+                      </div>
+                      {addAccountType === "poster_maker" && (
+                        <div>
+                          <label className="block text-xs font-medium text-neutral-300 mb-1">
+                            Custom Brand Name
+                          </label>
+                          <input
+                            value={addBrandName}
+                            onChange={(e) => setAddBrandName(e.target.value)}
+                            placeholder="News Channel Name"
+                            className={inputClass}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-300 mb-1">
+                          District
+                        </label>
+                        <select
+                          value={addDistrict}
+                          onChange={(e) => {
+                            const d = e.target.value;
+                            setAddDistrict(d);
+                            setAddMandal(
+                              locations.find((l) => l.district === d)?.mandal || ""
+                            );
+                          }}
+                          className={inputClass}
+                        >
+                          {districts.map((d) => (
+                            <option key={d} value={d}>
+                              {d}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-300 mb-1">
+                          Mandal
+                        </label>
+                        <select
+                          value={addMandal}
+                          onChange={(e) => setAddMandal(e.target.value)}
+                          className={inputClass}
+                        >
+                          {locations
+                            .filter((l) => l.district === addDistrict)
+                            .map((l) => (
+                              <option key={l.id} value={l.mandal}>
+                                {l.mandal}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-300 mb-1">
+                          Subscription Plan
+                        </label>
+                        <select
+                          value={addPlan}
+                          onChange={(e) =>
+                            setAddPlan(
+                              e.target.value as "monthly" | "yearly" | "custom"
+                            )
+                          }
+                          className={inputClass}
+                        >
+                          <option value="monthly">Monthly (30 Days)</option>
+                          <option value="yearly">Yearly (365 Days)</option>
+                          <option value="custom">Custom Days</option>
+                        </select>
+                      </div>
+                      {addPlan === "custom" && (
+                        <div>
+                          <label className="block text-xs font-medium text-neutral-300 mb-1">
+                            Duration (Days)
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={3650}
+                            value={addDays}
+                            onChange={(e) => setAddDays(e.target.value)}
+                            className={inputClass}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {addReporterError && (
+                      <div className="rounded-lg bg-red-950/60 border border-red-800/60 px-3 py-2 text-xs text-red-200">
+                        {addReporterError}
+                      </div>
+                    )}
+
+                    <div className="flex justify-end gap-2 pt-2 border-t border-[#272727]">
+                      <button
+                        type="button"
+                        onClick={() => setShowAddReporter(false)}
+                        className="px-4 py-2 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-[#313131] text-neutral-200 text-xs font-semibold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={addReporterBusy}
+                        className="px-4 py-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        {addReporterBusy ? "Saving..." : "Create & Activate"}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
             </div>
           )}
 
