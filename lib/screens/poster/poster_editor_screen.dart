@@ -37,6 +37,8 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
   final _bodyController = TextEditingController();
 
   Uint8List? _selectedImageBytes;
+  Uint8List? _secondImageBytes;
+  PosterPhotoLayout _photoLayout = PosterPhotoLayout.single;
   String _selectedFont = AppConstants.teluguFonts.first;
   PosterTemplate _selectedTemplate = PosterTemplate.paperCut;
   String? _selectedDistrict;
@@ -50,14 +52,89 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
     super.dispose();
   }
 
-  Future<void> _pickPhoto() async {
+  Future<void> _pickPhoto({bool isSecond = false}) async {
     final picked = await ImagePicker().pickImage(
       source: ImageSource.gallery,
       imageQuality: 90,
     );
     if (picked == null) return;
     final bytes = await picked.readAsBytes();
-    setState(() => _selectedImageBytes = bytes);
+    if (!mounted) return;
+    setState(() {
+      if (isSecond) {
+        _secondImageBytes = bytes;
+      } else {
+        _selectedImageBytes = bytes;
+      }
+    });
+  }
+
+  Future<Uint8List> _composePhotoBytes() async {
+    if (_photoLayout == PosterPhotoLayout.single || _secondImageBytes == null) {
+      return _selectedImageBytes!;
+    }
+    final codec1 = await ui.instantiateImageCodec(_selectedImageBytes!);
+    final img1 = (await codec1.getNextFrame()).image;
+    final codec2 = await ui.instantiateImageCodec(_secondImageBytes!);
+    final img2 = (await codec2.getNextFrame()).image;
+
+    const int outW = 1280;
+    const int gap = 8;
+    final int outH = _photoLayout == PosterPhotoLayout.sideBySide ? 720 : 1120;
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, outW.toDouble(), outH.toDouble()),
+      Paint()..color = const Color(0xFFFFFFFF),
+    );
+
+    void drawCover(ui.Image img, Rect dst) {
+      final srcRatio = img.width / img.height;
+      final dstRatio = dst.width / dst.height;
+      Rect src;
+      if (srcRatio > dstRatio) {
+        final newW = img.height * dstRatio;
+        src = Rect.fromLTWH(
+          (img.width - newW) / 2,
+          0,
+          newW,
+          img.height.toDouble(),
+        );
+      } else {
+        final newH = img.width / dstRatio;
+        src = Rect.fromLTWH(
+          0,
+          (img.height - newH) / 2,
+          img.width.toDouble(),
+          newH,
+        );
+      }
+      canvas.drawImageRect(
+        img,
+        src,
+        dst,
+        Paint()..filterQuality = FilterQuality.high,
+      );
+    }
+
+    if (_photoLayout == PosterPhotoLayout.sideBySide) {
+      final halfW = (outW - gap) / 2;
+      drawCover(img1, Rect.fromLTWH(0, 0, halfW, outH.toDouble()));
+      drawCover(img2, Rect.fromLTWH(halfW + gap, 0, halfW, outH.toDouble()));
+    } else {
+      final halfH = (outH - gap) / 2;
+      drawCover(img1, Rect.fromLTWH(0, 0, outW.toDouble(), halfH));
+      drawCover(img2, Rect.fromLTWH(0, halfH + gap, outW.toDouble(), halfH));
+    }
+
+    final picture = recorder.endRecording();
+    final outImg = await picture.toImage(outW, outH);
+    final byteData = await outImg.toByteData(format: ui.ImageByteFormat.png);
+    img1.dispose();
+    img2.dispose();
+    outImg.dispose();
+    return byteData!.buffer.asUint8List();
   }
 
   void _showFontPicker() {
@@ -115,6 +192,10 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
     }
     if (_selectedImageBytes == null || _headlineController.text.trim().isEmpty) {
       AppFeedback.showWarning(context, 'ఫోటో మరియు హెడ్‌లైన్ తప్పనిసరి');
+      return;
+    }
+    if (_photoLayout != PosterPhotoLayout.single && _secondImageBytes == null) {
+      AppFeedback.showWarning(context, 'దయచేసి 2 ఫోటోలు ఎంచుకోండి');
       return;
     }
 
@@ -440,11 +521,12 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
       return;
     }
 
+    final composedImageBytes = await _composePhotoBytes();
     final post = await news.publishNews(
       headline: _headlineController.text,
       subHeading: _subHeadingController.text,
       bodyText: _bodyController.text,
-      imageBytes: _selectedImageBytes!,
+      imageBytes: composedImageBytes,
       district: district,
       mandal: mandal,
       reporterName: user.name,
@@ -786,6 +868,8 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                       subHeading: _subHeadingController.text,
                       bodyText: _bodyController.text,
                       imageBytes: _selectedImageBytes,
+                      secondImageBytes: _secondImageBytes,
+                      photoLayout: _photoLayout,
                       district: activeDistrict,
                       mandal: activeMandal,
                       reporterName: user?.name ?? 'Reporter Name',
@@ -800,102 +884,256 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                         : 'నవనిధి లోకల్ న్యూస్',
                     headlineStyle: headlineStyle,
                     bodyStyle: bodyStyle,
-                    onTapEmptyPhoto: _pickPhoto,
+                    onTapEmptyPhoto: () => _pickPhoto(),
+                    onTapSecondPhoto: () => _pickPhoto(isSecond: true),
                   ),
                   ),
                 ),
 
                 const SizedBox(height: 12),
 
-                // Compact Photo Picker Bar (saves space for live preview)
-                InkWell(
-                  onTap: _pickPhoto,
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: p.card,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: _selectedImageBytes != null
-                            ? EditorialColors.whatsappEmerald
-                            : p.outlineVariant,
+                // Photo Layout Selector (1 Photo / Side-by-Side / Top & Bottom)
+                _fieldLabel(p, 'PHOTO LAYOUT (ఫోటో స్ట్రక్చర్)'),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: PosterPhotoLayout.values.map((layout) {
+                      final selected = _photoLayout == layout;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(layout.label),
+                          selected: selected,
+                          showCheckmark: false,
+                          selectedColor: EditorialColors.breakingCrimson,
+                          backgroundColor: p.card,
+                          side: BorderSide(
+                            color: selected
+                                ? EditorialColors.breakingCrimson
+                                : p.outlineVariant,
+                          ),
+                          labelStyle: GoogleFonts.notoSansTelugu(
+                            color: selected ? Colors.white : p.onSurface,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                          onSelected: (_) =>
+                              setState(() => _photoLayout = layout),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // Compact Photo Picker Bar (1 or 2 Photos)
+                if (_photoLayout == PosterPhotoLayout.single)
+                  InkWell(
+                    onTap: () => _pickPhoto(),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.card,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: _selectedImageBytes != null
+                              ? EditorialColors.whatsappEmerald
+                              : p.outlineVariant,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: SizedBox(
+                              width: 52,
+                              height: 36,
+                              child: _selectedImageBytes != null
+                                  ? Image.memory(
+                                      _selectedImageBytes!,
+                                      fit: BoxFit.cover,
+                                    )
+                                  : Container(
+                                      color: p.cardHigh,
+                                      child: Icon(
+                                        Icons.add_photo_alternate_outlined,
+                                        size: 20,
+                                        color: p.accentGoldText,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              _selectedImageBytes != null
+                                  ? 'ఫోటో ఎంచుకోబడింది ✓'
+                                  : 'వార్త ఫోటో ఎంచుకోండి',
+                              style: GoogleFonts.notoSansTelugu(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: p.onSurface,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: p.cardHigh,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: p.outlineVariant),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.add_a_photo_outlined,
+                                  size: 14,
+                                  color: p.accentGoldText,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  _selectedImageBytes != null
+                                      ? 'Change'
+                                      : 'Pick Photo',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.onSurface,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: SizedBox(
-                            width: 52,
-                            height: 36,
-                            child: _selectedImageBytes != null
-                                ? Image.memory(
-                                    _selectedImageBytes!,
-                                    fit: BoxFit.cover,
-                                  )
-                                : Container(
-                                    color: p.cardHigh,
-                                    child: Icon(
-                                      Icons.add_photo_alternate_outlined,
-                                      size: 20,
-                                      color: p.accentGoldText,
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => _pickPhoto(),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: p.card,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: _selectedImageBytes != null
+                                    ? EditorialColors.whatsappEmerald
+                                    : p.outlineVariant,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: SizedBox(
+                                    width: 40,
+                                    height: 32,
+                                    child: _selectedImageBytes != null
+                                        ? Image.memory(
+                                            _selectedImageBytes!,
+                                            fit: BoxFit.cover,
+                                          )
+                                        : Container(
+                                            color: p.cardHigh,
+                                            child: Icon(
+                                              Icons.add_a_photo_outlined,
+                                              size: 16,
+                                              color: p.accentGoldText,
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _selectedImageBytes != null
+                                        ? 'ఫోటో 1 ✓'
+                                        : 'ఫోటో 1 ఎంచుకోండి',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.notoSansTelugu(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: p.onSurface,
                                     ),
                                   ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            _selectedImageBytes != null
-                                ? 'ఫోటో ఎంచుకోబడింది ✓'
-                                : 'వార్త ఫోటో ఎంచుకోండి',
-                            style: GoogleFonts.notoSansTelugu(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: p.onSurface,
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: p.cardHigh,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: p.outlineVariant),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.add_a_photo_outlined,
-                                size: 14,
-                                color: p.accentGoldText,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => _pickPhoto(isSecond: true),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: p.card,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: _secondImageBytes != null
+                                    ? EditorialColors.whatsappEmerald
+                                    : p.outlineVariant,
                               ),
-                              const SizedBox(width: 5),
-                              Text(
-                                _selectedImageBytes != null
-                                    ? 'Change'
-                                    : 'Pick Photo',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: p.onSurface,
+                            ),
+                            child: Row(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: SizedBox(
+                                    width: 40,
+                                    height: 32,
+                                    child: _secondImageBytes != null
+                                        ? Image.memory(
+                                            _secondImageBytes!,
+                                            fit: BoxFit.cover,
+                                          )
+                                        : Container(
+                                            color: p.cardHigh,
+                                            child: Icon(
+                                              Icons.add_a_photo_outlined,
+                                              size: 16,
+                                              color: p.accentGoldText,
+                                            ),
+                                          ),
+                                  ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _secondImageBytes != null
+                                        ? 'ఫోటో 2 ✓'
+                                        : 'ఫోటో 2 ఎంచుకోండి',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.notoSansTelugu(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: p.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ),
 
                 const SizedBox(height: 12),
 

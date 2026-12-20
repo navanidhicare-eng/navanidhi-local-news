@@ -15,12 +15,23 @@ enum PosterTemplate {
   const PosterTemplate(this.label);
 }
 
+enum PosterPhotoLayout {
+  single('1 ఫోటో'),
+  sideBySide('పక్కపక్కనే (2)'),
+  topBottom('పైన కింద (2)');
+
+  final String label;
+  const PosterPhotoLayout(this.label);
+}
+
 class NewsPosterCard extends StatelessWidget {
   final String headline;
   final String subHeading;
   final String bodyText;
   final Uint8List? imageBytes;
+  final Uint8List? secondImageBytes;
   final String? imageUrl;
+  final PosterPhotoLayout photoLayout;
   final String district;
   final String mandal;
   final String reporterName;
@@ -32,6 +43,7 @@ class NewsPosterCard extends StatelessWidget {
   final TextStyle? headlineStyle;
   final TextStyle? bodyStyle;
   final VoidCallback? onTapEmptyPhoto;
+  final VoidCallback? onTapSecondPhoto;
 
   const NewsPosterCard({
     super.key,
@@ -39,7 +51,9 @@ class NewsPosterCard extends StatelessWidget {
     this.subHeading = '',
     required this.bodyText,
     this.imageBytes,
+    this.secondImageBytes,
     this.imageUrl,
+    this.photoLayout = PosterPhotoLayout.single,
     this.district = '',
     this.mandal = '',
     required this.reporterName,
@@ -51,31 +65,102 @@ class NewsPosterCard extends StatelessWidget {
     this.headlineStyle,
     this.bodyStyle,
     this.onTapEmptyPhoto,
+    this.onTapSecondPhoto,
   });
 
-  Widget _buildPhoto() {
-    if (imageBytes != null) {
-      return Image.memory(imageBytes!, fit: BoxFit.cover);
+  Widget _buildSinglePhoto({
+    Uint8List? bytes,
+    String? url,
+    VoidCallback? onTap,
+    String emptyLabel = 'ఫోటో ఎంచుకోండి (Tap Photo)',
+  }) {
+    if (bytes != null) {
+      return Image.memory(bytes, fit: BoxFit.cover);
     }
-    if (imageUrl != null && imageUrl!.isNotEmpty) {
-      return SmartNetworkImage(imageUrl: imageUrl!, fit: BoxFit.cover);
+    if (url != null && url.isNotEmpty) {
+      return SmartNetworkImage(imageUrl: url, fit: BoxFit.cover);
     }
     return InkWell(
-      onTap: onTapEmptyPhoto,
+      onTap: onTap,
       child: Container(
         color: Colors.grey.shade200,
         alignment: Alignment.center,
-        child: const Column(
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.add_photo_alternate, size: 36, color: Colors.black45),
-            SizedBox(height: 4),
+            const Icon(Icons.add_photo_alternate, size: 30, color: Colors.black45),
+            const SizedBox(height: 4),
             Text(
-              'ఫోటో ఎంచుకోండి (Tap Photo)',
-              style: TextStyle(color: Colors.black54),
+              emptyLabel,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.black54, fontSize: 12),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildPhotoSection() {
+    if (photoLayout == PosterPhotoLayout.sideBySide) {
+      return AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _buildSinglePhoto(
+                bytes: imageBytes,
+                url: imageUrl,
+                onTap: onTapEmptyPhoto,
+                emptyLabel: 'ఫోటో 1',
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: _buildSinglePhoto(
+                bytes: secondImageBytes,
+                onTap: onTapSecondPhoto ?? onTapEmptyPhoto,
+                emptyLabel: 'ఫోటో 2',
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (photoLayout == PosterPhotoLayout.topBottom) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AspectRatio(
+            aspectRatio: 16 / 7,
+            child: _buildSinglePhoto(
+              bytes: imageBytes,
+              url: imageUrl,
+              onTap: onTapEmptyPhoto,
+              emptyLabel: 'ఫోటో 1 (Top)',
+            ),
+          ),
+          const SizedBox(height: 4),
+          AspectRatio(
+            aspectRatio: 16 / 7,
+            child: _buildSinglePhoto(
+              bytes: secondImageBytes,
+              onTap: onTapSecondPhoto ?? onTapEmptyPhoto,
+              emptyLabel: 'ఫోటో 2 (Bottom)',
+            ),
+          ),
+        ],
+      );
+    }
+
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: _buildSinglePhoto(
+        bytes: imageBytes,
+        url: imageUrl,
+        onTap: onTapEmptyPhoto,
       ),
     );
   }
@@ -174,10 +259,7 @@ class NewsPosterCard extends StatelessWidget {
               decoration: BoxDecoration(
                 border: Border.all(color: Colors.black54, width: 1),
               ),
-              child: AspectRatio(
-                aspectRatio: 16 / 9,
-                child: _buildPhoto(),
-              ),
+              child: _buildPhotoSection(),
             ),
             const SizedBox(height: 10),
 
@@ -361,10 +443,7 @@ class NewsPosterCard extends StatelessWidget {
                   padding: const EdgeInsets.all(6),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(4),
-                    child: AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: _buildPhoto(),
-                    ),
+                    child: _buildPhotoSection(),
                   ),
                 ),
                 Container(

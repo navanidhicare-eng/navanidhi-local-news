@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'core/constants/app_constants.dart';
 import 'core/theme/editorial_theme.dart';
@@ -20,6 +19,7 @@ import 'screens/profile/login_screen.dart';
 import 'screens/profile/menu_screen.dart';
 import 'screens/profile/profile_screen.dart';
 import 'services/neon_api_service.dart';
+import 'widgets/in_app_update_dialog.dart';
    
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -420,28 +420,11 @@ class _MainShellState extends State<MainShell> {
       await showDialog<void>(
         context: context,
         barrierDismissible: !latest.forceUpdate,
-        builder: (ctx) => AlertDialog(
-          title: const Text('కొత్త అప్‌డేట్ అందుబాటులో ఉంది!'),
-          content: Text(
-            'నవనిధి లోకల్ న్యూస్ వెర్షన్ ${latest.version} (Build ${latest.buildNumber}) సిద్ధంగా ఉంది. కొత్త ఫీచర్ల కోసం ఇప్పుడే అప్‌డేట్ చేయండి.',
-          ),
-          actions: [
-            if (!latest.forceUpdate)
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('తర్వాత'),
-              ),
-            ElevatedButton(
-              onPressed: () {
-                launchUrl(
-                  Uri.parse(latest.apkUrl),
-                  mode: LaunchMode.externalApplication,
-                );
-                if (!latest.forceUpdate) Navigator.of(ctx).pop();
-              },
-              child: const Text('Update Now'),
-            ),
-          ],
+        builder: (_) => InAppUpdateDialog(
+          version: latest.version,
+          buildNumber: latest.buildNumber,
+          apkUrl: latest.apkUrl,
+          forceUpdate: latest.forceUpdate,
         ),
       );
     } catch (_) {

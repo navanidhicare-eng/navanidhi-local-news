@@ -94,6 +94,11 @@ export async function createCashfreeOrder(params: {
     message?: string;
   };
   if (!res.ok || !data.payment_session_id) {
+    if (res.status === 401) {
+      throw new Error(
+        `Cashfree ${cfg.env} authentication failed (401). Please verify CASHFREE_${cfg.env === "production" ? "PROD" : "SANDBOX"}_APP_ID / SECRET_KEY and disable IP whitelisting in Cashfree Dashboard.`
+      );
+    }
     throw new Error(data.message || `Cashfree order creation failed (${res.status})`);
   }
 
