@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { pool } from "../config/db";
 import { extractBearerClaims } from "../middleware/auth";
+import { rateLimit } from "../middleware/security";
 import {
   getRedisConfig,
   redisBumpVersion,
@@ -123,7 +124,8 @@ newsRoutes.get("/news", async (c) => {
 
 // Single News Post by ID (supports both public posts and private Poster Maker share links)
 newsRoutes.get("/news/:postId", async (c) => {
-  const postId = c.req.param("postId");
+  const postId = c.req.param("postId") || "";
+  if (!postId) return c.json({ error: "Invalid postId" }, 400);
   const { rows } = await pool.query(
     `SELECT post_id, headline, sub_heading, body_text, image_url, district, mandal, reporter_name, reporter_phone, template, brand_name, is_public_feed, views_count, created_at, expire_at
      FROM news_posts WHERE post_id = $1 AND expire_at > NOW() LIMIT 1`,
@@ -196,9 +198,13 @@ newsRoutes.post("/news", async (c) => {
   return c.json({ post: mapNewsRow(rows[0]) }, 201);
 });
 
-// Increment News View Count (batched in Redis when configured, flushed periodically to Postgres)
-newsRoutes.post("/news/:postId/view", async (c) => {
-  const postId = c.req.param("postId");
+// Increment News View Count (rate-limited & batched in Redis when configured)
+newsRoutes.post(
+  "/news/:postId/view",
+  rateLimit({ prefix: "view", maxRequests: 60, windowSeconds: 60 }),
+  async (c) => {
+  const postId = c.req.param("postId") || "";
+  if (!postId) return c.json({ error: "Invalid postId" }, 400);
   if (getRedisConfig()) {
     const delta = await redisHIncrBy("views:pending", postId, 1);
     if (delta >= 25 || (await redisShouldFlushViews(60))) {
@@ -246,9 +252,12 @@ newsRoutes.get("/ads", async (c) => {
 // Public Districts & Mandals (managed by Admin, cached in Redis)
 // Supports ?availableFor=reporter to exclude mandals that already have an active/pending Public Reporter
 newsRoutes.get("/locations", async (c) => {
-  c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
   const availableFor = c.req.query("availableFor");
   const onlyAvailable = availableFor === "reporter";
+  c.header(
+    "Cache-Control",
+    onlyAvailable ? "no-store" : "public, max-age=60, stale-while-revalidate=120"
+  );
   const ver = await redisGetVersion("ver:locations");
   const cacheKey = onlyAvailable ? `loc:avail:v${ver}` : `loc:v${ver}`;
   const cached = await redisGetJson<{ locations: unknown[] }>(cacheKey);

@@ -60,7 +60,8 @@ export async function getInitialFeedData() {
 }
 
 export async function getPostById(postId: string): Promise<WebNewsPost | null> {
-  const cacheKey = `ssr:post:${postId}`;
+  const vNews = await redisGetVersion("ver:news");
+  const cacheKey = `ssr:post:v${vNews}:${postId}`;
   const cached = await redisGetJson<WebNewsPost>(cacheKey);
   if (cached) return cached;
 

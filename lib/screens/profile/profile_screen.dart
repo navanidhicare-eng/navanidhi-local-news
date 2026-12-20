@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme/editorial_theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
+import '../../widgets/frosted_app_bar.dart';
 import '../../widgets/smart_network_image.dart';
 import 'login_screen.dart';
 import 'subscription_screen.dart';
@@ -83,15 +84,7 @@ class ProfileScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: p.surface,
-      appBar: AppBar(
-        backgroundColor: p.surface,
-        foregroundColor: p.onSurface,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, color: p.outlineVariant),
-        ),
+      appBar: FrostedAppBar(
         title: Text(
           'Reporter Profile',
           style: GoogleFonts.outfit(

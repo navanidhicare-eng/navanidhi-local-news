@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -18,6 +19,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
 import '../../providers/news_provider.dart';
 import '../../widgets/app_feedback.dart';
+import '../../widgets/frosted_app_bar.dart';
 import '../../widgets/news_card.dart';
 import '../../widgets/news_poster_card.dart';
 
@@ -629,15 +631,7 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
 
     return Scaffold(
       backgroundColor: p.surface,
-      appBar: AppBar(
-        backgroundColor: p.surface,
-        foregroundColor: p.onSurface,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, color: p.outlineVariant),
-        ),
+      appBar: FrostedAppBar(
         title: Row(
           children: [
             Container(
@@ -773,16 +767,23 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                 ),
                 RepaintBoundary(
                   key: _posterKey,
-                  child: NewsPosterCard(
-                    headline: _headlineController.text,
-                    subHeading: _subHeadingController.text,
-                    bodyText: _bodyController.text,
-                    imageBytes: _selectedImageBytes,
-                    district: activeDistrict,
-                    mandal: activeMandal,
-                    reporterName: user?.name ?? 'Reporter Name',
-                    reporterDesignation: user?.designation ?? 'News Reporter',
-                    reporterPhone: user?.phone ?? '',
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge([
+                      _headlineController,
+                      _subHeadingController,
+                      _bodyController,
+                    ]),
+                    builder: (_, _) => NewsPosterCard(
+                      headline: _headlineController.text,
+                      subHeading: _subHeadingController.text,
+                      bodyText: _bodyController.text,
+                      imageBytes: _selectedImageBytes,
+                      district: activeDistrict,
+                      mandal: activeMandal,
+                      reporterName: user?.name ?? 'Reporter Name',
+                      reporterDesignation:
+                          user?.designation ?? 'News Reporter',
+                      reporterPhone: user?.phone ?? '',
                     reporterPhotoUrl: user?.photoUrl,
                     template: _selectedTemplate,
                     brandName: (user?.isPosterMaker == true &&
@@ -792,6 +793,7 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                     headlineStyle: headlineStyle,
                     bodyStyle: bodyStyle,
                     onTapEmptyPhoto: _pickPhoto,
+                  ),
                   ),
                 ),
 

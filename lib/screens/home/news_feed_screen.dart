@@ -1,7 +1,10 @@
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/theme/editorial_theme.dart';
 import '../../core/utils/feed_builder.dart';
 import '../../core/utils/screen_security.dart';
 import '../../models/ad_model.dart';
@@ -10,7 +13,9 @@ import '../../providers/ads_provider.dart';
 import '../../providers/location_provider.dart';
 import '../../providers/news_provider.dart';
 import '../../providers/theme_provider.dart';
+import '../../widgets/frosted_app_bar.dart';
 import '../../widgets/news_card.dart';
+import '../../widgets/shimmer_box.dart';
 import '../../widgets/smart_network_image.dart';
 import 'shared_news_view_screen.dart';
 
@@ -52,9 +57,11 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = EditorialPalette.of(context);
     final newsProvider = context.watch<NewsProvider>();
     final adsProvider = context.watch<AdsProvider>();
     final locationProvider = context.watch<LocationProvider>();
+    final themeProvider = context.watch<ThemeProvider>();
 
     final filterOptions = [AppConstants.allMandals, ...locationProvider.mandals];
     final feedItems = buildNewsAndAdsFeed(
@@ -63,31 +70,84 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
     );
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'నవనిధి లోకల్ న్యూస్',
-          style: TextStyle(fontWeight: FontWeight.bold),
+      backgroundColor: p.surface,
+      appBar: FrostedAppBar(
+        title: Row(
+          children: [
+            ClipOval(
+              child: Image.asset(
+                'assets/images/app_logo.jpg',
+                width: 30,
+                height: 30,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const Icon(
+                  Icons.newspaper_rounded,
+                  size: 24,
+                  color: EditorialColors.breakingCrimson,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'నవనిధి లోకల్ న్యూస్',
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.notoSansTelugu(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: p.onSurface,
+                    ),
+                  ),
+                  Text(
+                    EditorialTheme.teluguDateline(DateTime.now()),
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.notoSansTelugu(
+                      fontSize: 10.5,
+                      color: EditorialColors.breakingCrimson,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        backgroundColor: Colors.red.shade700,
-        foregroundColor: Colors.white,
         actions: [
+          IconButton(
+            tooltip: 'Text Size (${(themeProvider.readerFontScale * 100).round()}%)',
+            icon: Icon(Icons.text_fields_rounded, color: p.onSurface),
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              themeProvider.cycleFontScale();
+            },
+          ),
           IconButton(
             tooltip: 'Toggle Light / Dark Mode',
             icon: Icon(
               Theme.of(context).brightness == Brightness.dark
-                  ? Icons.light_mode
-                  : Icons.dark_mode,
+                  ? Icons.light_mode_rounded
+                  : Icons.dark_mode_rounded,
+              color: p.onSurface,
             ),
             onPressed: () {
-              context.read<ThemeProvider>().toggleLightDark(context);
+              HapticFeedback.selectionClick();
+              themeProvider.toggleLightDark(context);
             },
           ),
           IconButton(
             tooltip: _isSwipeMode ? 'List View' : 'Swipe View (Way2News)',
             icon: Icon(
-              _isSwipeMode ? Icons.view_list_rounded : Icons.swipe_vertical_rounded,
+              _isSwipeMode
+                  ? Icons.view_list_rounded
+                  : Icons.swipe_vertical_rounded,
+              color: p.onSurface,
             ),
             onPressed: () {
+              HapticFeedback.selectionClick();
               setState(() => _isSwipeMode = !_isSwipeMode);
             },
           ),
@@ -95,79 +155,141 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
       ),
       body: Column(
         children: [
-          SizedBox(
-            height: 54,
+          Container(
+            height: 52,
+            color: p.surface,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               itemCount: filterOptions.length,
               separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (context, index) {
                 final mandal = filterOptions[index];
                 final selected = newsProvider.selectedMandal == mandal;
-                return ChoiceChip(
-                  label: Text(
-                    mandal == AppConstants.allMandals ? 'అన్నీ (All)' : mandal,
-                  ),
-                  selected: selected,
-                  selectedColor: Colors.red.shade100,
-                  onSelected: (_) {
+                return InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
                     newsProvider.selectMandal(mandal);
                     adsProvider.updateMandalFilter(mandal);
                   },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    curve: Curves.easeOutCubic,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? EditorialColors.breakingCrimson
+                          : p.card,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: selected
+                            ? EditorialColors.breakingCrimson
+                            : p.outlineVariant,
+                      ),
+                    ),
+                    child: Center(
+                      child: Text(
+                        mandal == AppConstants.allMandals
+                            ? 'అన్నీ (All)'
+                            : mandal,
+                        style: GoogleFonts.notoSansTelugu(
+                          fontSize: 12.5,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w600,
+                          color: selected ? Colors.white : p.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
                 );
               },
             ),
           ),
-          const Divider(height: 1),
+          Divider(height: 1, color: p.outlineVariant),
           Expanded(
-            child: newsProvider.isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : newsProvider.errorMessage != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'లోపం: ${newsProvider.errorMessage}',
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 12),
-                              ElevatedButton.icon(
-                                onPressed: () {
-                                  newsProvider.refreshNews();
-                                  adsProvider.refreshFeedAds();
-                                },
-                                icon: const Icon(Icons.refresh),
-                                label: const Text('Retry'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: () async {
-                          await Future.wait([
-                            newsProvider.refreshNews(),
-                            adsProvider.refreshFeedAds(),
-                          ]);
-                        },
-                        child: feedItems.isEmpty
-                            ? ListView(
-                                children: const [
-                                  SizedBox(height: 140),
-                                  Center(
-                                    child: Text(
-                                      'ఈ మండలంలో ప్రస్తుతం వార్తలు లేవు.',
-                                      style: TextStyle(fontSize: 16),
-                                    ),
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(themeProvider.readerFontScale),
+              ),
+              child: newsProvider.isLoading
+                  ? const SingleChildScrollView(
+                      child: NewsFeedShimmerSkeleton(),
+                    )
+                  : newsProvider.errorMessage != null
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.wifi_off_rounded,
+                                  size: 44,
+                                  color: p.onSurfaceVariant,
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  'లోపం: ${newsProvider.errorMessage}',
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.notoSansTelugu(
+                                    color: p.onSurface,
                                   ),
-                                ],
-                              )
-                            : _isSwipeMode
-                                ? PageView.builder(
+                                ),
+                                const SizedBox(height: 14),
+                                ElevatedButton.icon(
+                                  onPressed: () {
+                                    newsProvider.refreshNews();
+                                    adsProvider.refreshFeedAds();
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor:
+                                        EditorialColors.breakingCrimson,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      : RefreshIndicator(
+                          color: EditorialColors.breakingCrimson,
+                          onRefresh: () async {
+                            await Future.wait([
+                              newsProvider.refreshNews(),
+                              adsProvider.refreshFeedAds(),
+                            ]);
+                          },
+                          child: feedItems.isEmpty
+                              ? ListView(
+                                  children: [
+                                    const SizedBox(height: 120),
+                                    Icon(
+                                      Icons.newspaper_rounded,
+                                      size: 48,
+                                      color: p.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Center(
+                                      child: Text(
+                                        'ఈ మండలంలో ప్రస్తుతం వార్తలు లేవు.',
+                                        style: GoogleFonts.notoSansTelugu(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                          color: p.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : _isSwipeMode
+                                  ? PageView.builder(
                                     scrollDirection: Axis.vertical,
                                     itemCount: feedItems.length +
                                         (newsProvider.isLoadingMore ? 1 : 0),
@@ -297,10 +419,11 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
                                   },
                                 ),
                               ),
-                      ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                  }
+                }
