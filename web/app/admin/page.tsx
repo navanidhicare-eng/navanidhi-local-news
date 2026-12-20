@@ -1232,10 +1232,20 @@ export default function AdminDashboardPage() {
                               </td>
                               <td className="py-3 px-4 whitespace-nowrap">
                                 <div className="text-xs font-mono uppercase text-neutral-200">
-                                  {r.paymentPlan || "monthly"}
+                                  {r.paymentPlan || "monthly"} •{" "}
+                                  <span className={r.isSubscribed ? "text-emerald-400" : "text-red-400"}>
+                                    {r.isSubscribed ? "ACTIVE" : "INACTIVE"}
+                                  </span>
                                 </div>
-                                <div className="text-xs text-emerald-400">
-                                  {isCashfree ? "Cashfree Paid" : "Proof Uploaded"}
+                                <div className="text-xs text-neutral-400">
+                                  {isCashfree
+                                    ? "Cashfree Paid"
+                                    : r.paymentProofUrl === "admin_manual"
+                                    ? "Admin Manual"
+                                    : "Proof Uploaded"}
+                                  {r.subscriptionExpiry
+                                    ? ` • Exp ${new Date(r.subscriptionExpiry).toLocaleDateString()}`
+                                    : ""}
                                 </div>
                               </td>
                               <td className="py-3 px-4 whitespace-nowrap">
@@ -1264,6 +1274,18 @@ export default function AdminDashboardPage() {
                                     <Icon name="eye" className="w-3.5 h-3.5" />
                                     <span>View KYC</span>
                                   </button>
+                                  {r.approvalStatus === "approved" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSubFeedback("");
+                                        setSelectedReporterUid(r.uid);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#272727] hover:bg-[#323232] border border-emerald-700/50 text-xs font-semibold text-emerald-300 cursor-pointer"
+                                    >
+                                      <span>Extend Sub</span>
+                                    </button>
+                                  )}
                                   {r.approvalStatus === "pending" && (
                                     <button
                                       type="button"
