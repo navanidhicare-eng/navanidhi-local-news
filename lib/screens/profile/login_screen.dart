@@ -21,6 +21,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  String? _registrationBanner;
+  bool _isPendingApprovalBanner = false;
 
   @override
   void dispose() {
@@ -147,6 +149,61 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 24),
 
+                  if (_registrationBanner != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: _isPendingApprovalBanner
+                            ? EditorialColors.pressGold.withValues(alpha: 0.14)
+                            : EditorialColors.whatsappEmerald
+                                .withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _isPendingApprovalBanner
+                              ? EditorialColors.pressGold
+                              : EditorialColors.whatsappEmerald,
+                          width: 1.2,
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            _isPendingApprovalBanner
+                                ? Icons.hourglass_top_rounded
+                                : Icons.check_circle_rounded,
+                            color: _isPendingApprovalBanner
+                                ? EditorialColors.pressGold
+                                : EditorialColors.whatsappEmerald,
+                            size: 22,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _registrationBanner!,
+                              style: GoogleFonts.notoSansTelugu(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: p.onSurface,
+                                height: 1.4,
+                              ),
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () =>
+                                setState(() => _registrationBanner = null),
+                            child: Icon(
+                              Icons.close,
+                              size: 18,
+                              color: p.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+
                   // Crisp 1px-Bordered Sign In Card
                   Container(
                     padding: const EdgeInsets.all(20),
@@ -266,12 +323,28 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(height: 8),
                           Center(
                             child: TextButton(
-                              onPressed: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
+                              onPressed: () async {
+                                final result = await Navigator.of(context)
+                                    .push<Map<String, dynamic>>(
+                                  MaterialPageRoute<Map<String, dynamic>>(
                                     builder: (_) => const RegistrationScreen(),
                                   ),
                                 );
+                                if (!mounted || result == null) return;
+                                final email =
+                                    (result['email'] as String?)?.trim() ?? '';
+                                final isPoster =
+                                    result['accountType'] == 'poster_maker';
+                                setState(() {
+                                  if (email.isNotEmpty) {
+                                    _emailController.text = email;
+                                  }
+                                  _passwordController.clear();
+                                  _isPendingApprovalBanner = !isPoster;
+                                  _registrationBanner = isPoster
+                                      ? 'మీ రిజిస్ట్రేషన్ & పేమెంట్ పూర్తయింది! మీ అకౌంట్ యాక్టివ్ అయింది — దయచేసి Email & Password ఎంటర్ చేసి లాగిన్ అవ్వండి.'
+                                      : 'మీ రిజిస్ట్రేషన్ & KYC పేమెంట్ పూర్తయింది. మీ ఖాతా Admin Approval కోసం వేచి ఉంది. అడ్మిన్ అప్రూవ్ చేసిన తర్వాత Email & Password తో లాగిన్ అవ్వండి.';
+                                });
                               },
                               child: Text(
                                 'కొత్త రిపోర్టర్ రిజిస్ట్రేషన్ →',

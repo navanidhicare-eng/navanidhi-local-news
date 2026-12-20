@@ -16,6 +16,69 @@ import { getPlanPriceInr } from "./payments";
 
 export const authRoutes = new Hono();
 
+// Pre-payment check: verifies email availability, mandal availability, and basic details before payment
+authRoutes.post(
+  "/auth/precheck-registration",
+  rateLimit({ prefix: "precheck", maxRequests: 30, windowSeconds: 600 }),
+  async (c) => {
+    const raw = await c.req.json<{
+      email?: string;
+      district?: string;
+      mandal?: string;
+      accountType?: string;
+    }>().catch(() => null);
+
+    const email = (raw?.email || "").trim().toLowerCase();
+    const district = sanitizeText(raw?.district || "", 80);
+    const mandal = sanitizeText(raw?.mandal || "", 80);
+    const accountType = raw?.accountType === "poster_maker" ? "poster_maker" : "reporter";
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return c.json({ error: "దయచేసి సరైన ఇమెయిల్ నమోదు చేయండి." }, 400);
+    }
+    if (!district || !mandal) {
+      return c.json({ error: "దయచేసి జిల్లా మరియు మండలం ఎంచుకోండి." }, 400);
+    }
+
+    const emailTaken = await pool.query(
+      `SELECT 1 FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+      [email]
+    );
+    if (emailTaken.rows.length > 0) {
+      return c.json(
+        {
+          error:
+            "ఈ ఇమెయిల్ ఇప్పటికే రిజిస్టర్ అయింది. దయచేసి వేరే ఇమెయిల్ ఇవ్వండి లేదా లాగిన్ అవ్వండి.",
+        },
+        409
+      );
+    }
+
+    if (accountType === "reporter") {
+      const mandalTaken = await pool.query(
+        `SELECT 1 FROM users
+         WHERE district = $1 AND mandal = $2
+           AND role = 'reporter'
+           AND COALESCE(account_type, 'reporter') = 'reporter'
+           AND approval_status IN ('pending', 'approved')
+         LIMIT 1`,
+        [district, mandal]
+      );
+      if (mandalTaken.rows.length > 0) {
+        return c.json(
+          {
+            error:
+              "ఈ మండలానికి ఇప్పటికే రిపోర్టర్ నమోదయ్యారు. దయచేసి వేరే మండలం ఎంచుకోండి.",
+          },
+          409
+        );
+      }
+    }
+
+    return c.json({ ok: true });
+  }
+);
+
 // Auth: Register (Poster Maker auto-approved after Cashfree PAID; Public Reporter pending KYC approval)
 authRoutes.post(
   "/auth/register",

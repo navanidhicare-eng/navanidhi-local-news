@@ -216,6 +216,25 @@ class NeonApiService {
     return _userFromJson(data['user'] as Map<String, dynamic>);
   }
 
+  Future<void> precheckRegistration({
+    required String email,
+    required String district,
+    required String mandal,
+    required String accountType,
+  }) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/auth/precheck-registration'),
+      headers: _headers(),
+      body: jsonEncode({
+        'email': email.trim(),
+        'district': district,
+        'mandal': mandal,
+        'accountType': accountType,
+      }),
+    );
+    _decodeOrThrow(res);
+  }
+
   Future<Map<String, dynamic>> createCashfreeOrder({
     required String accountType,
     required String paymentPlan,

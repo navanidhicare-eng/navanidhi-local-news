@@ -115,12 +115,20 @@ class LocationProvider extends ChangeNotifier {
 
   Future<void> refreshAvailableReporterLocations() async {
     if (neonApi == null || isDemoMode) return;
+    if (_locations.isEmpty) {
+      await refreshLocations();
+      return;
+    }
+    _errorMessage = null;
     try {
       _availableReporterLocations = await neonApi!.fetchLocations(
         availableFor: 'reporter',
       );
       notifyListeners();
-    } catch (_) {}
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+    }
   }
 
   Future<bool> addLocation({

@@ -161,6 +161,31 @@ class AppAuthProvider extends ChangeNotifier {
     return false;
   }
 
+  Future<bool> precheckRegistration({
+    required String email,
+    required String district,
+    required String mandal,
+    required String accountType,
+  }) async {
+    _errorMessage = null;
+    if (!isNeonMode) return true;
+    _setLoading(true);
+    try {
+      await _neonApi!.precheckRegistration(
+        email: email,
+        district: district,
+        mandal: mandal,
+        accountType: accountType,
+      );
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
   Future<Map<String, dynamic>> createCashfreeOrder({
     required String accountType,
     required String paymentPlan,

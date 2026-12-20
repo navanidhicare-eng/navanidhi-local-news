@@ -41,6 +41,10 @@ class _RegistrationScreenState extends State<RegistrationScreen>
   String? _paymentOrderId;
   bool _paymentPaid = false;
   bool _paymentLoading = false;
+  int _currentStep = 1;
+  String _validatedDistrict = '';
+  String _validatedMandal = '';
+  bool _completingRegistration = false;
 
   bool _acceptedTerms = false;
   bool _acceptedPrivacy = false;
@@ -201,15 +205,17 @@ class _RegistrationScreenState extends State<RegistrationScreen>
       final paid = status['paid'] == true;
       if (!mounted) return;
       setState(() => _paymentPaid = paid);
-      if (paid || !silentIfPending) {
-        if (paid) {
-          AppFeedback.showSuccess(context, 'Cashfree పేమెంట్ నిర్ధారించబడింది ✓');
-        } else {
-          AppFeedback.showWarning(
-            context,
-            'పేమెంట్ ఇంకా పూర్తి కాలేదు (${status['orderStatus'] ?? 'PENDING'}). దయచేసి పేమెంట్ పూర్తి చేసి మళ్ళీ ప్రయత్నించండి.',
-          );
-        }
+      if (paid) {
+        AppFeedback.showSuccess(
+          context,
+          'Cashfree పేమెంట్ నిర్ధారించబడింది ✓ రిజిస్ట్రేషన్ పూర్తి అవుతోంది...',
+        );
+        await _register(_validatedDistrict, _validatedMandal);
+      } else if (!silentIfPending) {
+        AppFeedback.showWarning(
+          context,
+          'పేమెంట్ ఇంకా పూర్తి కాలేదు (${status['orderStatus'] ?? 'PENDING'}). దయచేసి పేమెంట్ పూర్తి చేసి మళ్ళీ ప్రయత్నించండి.',
+        );
       }
     } catch (e) {
       if (!mounted || silentIfPending) return;
@@ -222,7 +228,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
     }
   }
 
-  Future<void> _register(String district, String mandal) async {
+  Future<void> _proceedToPaymentStep(String district, String mandal) async {
     if (!_formKey.currentState!.validate()) return;
 
     if (district.isEmpty || mandal.isEmpty) {
@@ -244,14 +250,6 @@ class _RegistrationScreenState extends State<RegistrationScreen>
       return;
     }
 
-    if (!_paymentPaid || _paymentOrderId == null) {
-      AppFeedback.showWarning(
-        context,
-        'దయచేసి Cashfree ద్వారా ఆన్‌లైన్ పేమెంట్ పూర్తి చేసి Verify చేయండి',
-      );
-      return;
-    }
-
     if (!_acceptedTerms || !_acceptedPrivacy) {
       AppFeedback.showWarning(
         context,
@@ -261,38 +259,85 @@ class _RegistrationScreenState extends State<RegistrationScreen>
     }
 
     final auth = context.read<AppAuthProvider>();
-    final ok = await auth.register(
+    final ok = await auth.precheckRegistration(
       email: _emailController.text.trim(),
-      password: _passwordController.text,
-      name: _nameController.text.trim(),
-      designation: _designationController.text.trim().isEmpty
-          ? (_accountType == 'poster_maker' ? 'Poster Maker' : 'News Reporter')
-          : _designationController.text.trim(),
-      phone: _phoneController.text.trim(),
       district: district,
       mandal: mandal,
-      livePhotoBytes: _accountType == 'reporter' ? _livePhotoBytes : null,
-      aadharFrontBytes: _accountType == 'reporter' ? _aadharFrontBytes : null,
-      aadharBackBytes: _accountType == 'reporter' ? _aadharBackBytes : null,
-      paymentOrderId: _paymentOrderId,
-      paymentPlan: _paymentPlan,
       accountType: _accountType,
-      customBrandName: _accountType == 'poster_maker'
-          ? _customBrandController.text.trim()
-          : '',
     );
 
     if (!mounted) return;
-    if (ok) {
-      AppFeedback.showSuccess(
+    if (!ok) {
+      AppFeedback.showError(
         context,
-        _accountType == 'poster_maker'
-            ? 'పోస్టర్ మేకర్ అకౌంట్ యాక్టివేట్ అయింది!'
-            : 'రిజిస్ట్రేషన్ పూర్తయింది — అడ్మిన్ అప్రూవల్ కోసం పంపబడింది.',
+        auth.errorMessage ?? 'వివరాలు సరిచూసుకోండి',
       );
-      Navigator.of(context).pop();
-    } else if (auth.errorMessage != null) {
-      AppFeedback.showError(context, auth.errorMessage!);
+      return;
+    }
+
+    setState(() {
+      _validatedDistrict = district;
+      _validatedMandal = mandal;
+      _currentStep = 2;
+    });
+  }
+
+  Future<void> _register(String district, String mandal) async {
+    if (_completingRegistration) return;
+
+    if (district.isEmpty || mandal.isEmpty) {
+      AppFeedback.showWarning(
+        context,
+        'ప్రస్తుతం ఖాళీగా ఉన్న మండలం లేదు. దయచేసి వేరే మండలం లేదా Poster Maker ఎంచుకోండి.',
+      );
+      return;
+    }
+
+    if (!_paymentPaid || _paymentOrderId == null) {
+      AppFeedback.showWarning(
+        context,
+        'దయచేసి Cashfree ద్వారా ఆన్‌లైన్ పేమెంట్ పూర్తి చేసి Verify చేయండి',
+      );
+      return;
+    }
+
+    setState(() => _completingRegistration = true);
+    try {
+      final auth = context.read<AppAuthProvider>();
+      final ok = await auth.register(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        name: _nameController.text.trim(),
+        designation: _designationController.text.trim().isEmpty
+            ? (_accountType == 'poster_maker'
+                ? 'Poster Maker'
+                : 'News Reporter')
+            : _designationController.text.trim(),
+        phone: _phoneController.text.trim(),
+        district: district,
+        mandal: mandal,
+        livePhotoBytes: _accountType == 'reporter' ? _livePhotoBytes : null,
+        aadharFrontBytes: _accountType == 'reporter' ? _aadharFrontBytes : null,
+        aadharBackBytes: _accountType == 'reporter' ? _aadharBackBytes : null,
+        paymentOrderId: _paymentOrderId,
+        paymentPlan: _paymentPlan,
+        accountType: _accountType,
+        customBrandName: _accountType == 'poster_maker'
+            ? _customBrandController.text.trim()
+            : '',
+      );
+
+      if (!mounted) return;
+      if (ok) {
+        Navigator.of(context).pop(<String, dynamic>{
+          'email': _emailController.text.trim(),
+          'accountType': _accountType,
+        });
+      } else if (auth.errorMessage != null) {
+        AppFeedback.showError(context, auth.errorMessage!);
+      }
+    } finally {
+      if (mounted) setState(() => _completingRegistration = false);
     }
   }
 
@@ -305,6 +350,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
   }
 
   Widget _fieldLabel(String text) {
+    final p = EditorialPalette.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Text(
@@ -312,7 +358,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
         style: GoogleFonts.plusJakartaSans(
           fontSize: 12,
           fontWeight: FontWeight.w700,
-          color: EditorialColors.lightOnSurfaceVariant,
+          color: p.onSurfaceVariant,
         ),
       ),
     );
@@ -322,13 +368,14 @@ class _RegistrationScreenState extends State<RegistrationScreen>
     required String title,
     required List<Widget> children,
   }) {
+    final p = EditorialPalette.of(context);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: EditorialColors.lightCard,
+        color: p.card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: EditorialColors.lightOutlineVariant,
+          color: p.outlineVariant,
           width: 1,
         ),
       ),
@@ -344,7 +391,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
             ),
           ),
           const SizedBox(height: 8),
-          const Divider(height: 1, color: EditorialColors.lightOutlineVariant),
+          Divider(height: 1, color: p.outlineVariant),
           const SizedBox(height: 12),
           ...children,
         ],
@@ -359,6 +406,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
     required VoidCallback onTap,
     bool circularPreview = false,
   }) {
+    final p = EditorialPalette.of(context);
     final hasFile = bytes != null;
     return InkWell(
       onTap: onTap,
@@ -367,14 +415,10 @@ class _RegistrationScreenState extends State<RegistrationScreen>
         height: 102,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
         decoration: BoxDecoration(
-          color: hasFile
-              ? EditorialColors.lightSurfaceLow
-              : EditorialColors.lightSurface,
+          color: hasFile ? p.cardHigh : p.surface,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: hasFile
-                ? EditorialColors.whatsappEmerald
-                : EditorialColors.lightOutline,
+            color: hasFile ? EditorialColors.whatsappEmerald : p.outline,
             width: hasFile ? 1.5 : 1,
           ),
         ),
@@ -410,7 +454,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
               Icon(
                 icon,
                 size: 26,
-                color: EditorialColors.lightOnSurfaceVariant,
+                color: p.onSurfaceVariant,
               ),
             const SizedBox(height: 8),
             Text(
@@ -421,7 +465,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
-                color: EditorialColors.lightOnSurface,
+                color: p.onSurface,
               ),
             ),
           ],
@@ -436,6 +480,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
     required String price,
     String? badge,
   }) {
+    final p = EditorialPalette.of(context);
     final selected = _paymentPlan == value;
     return InkWell(
       onTap: () => setState(() => _paymentPlan = value),
@@ -444,14 +489,10 @@ class _RegistrationScreenState extends State<RegistrationScreen>
         constraints: const BoxConstraints(minHeight: 62),
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: selected
-              ? EditorialColors.lightSurfaceLow
-              : EditorialColors.lightSurface,
+          color: selected ? p.cardHigh : p.surface,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected
-                ? EditorialColors.pressGold
-                : EditorialColors.lightOutlineVariant,
+            color: selected ? EditorialColors.pressGold : p.outlineVariant,
             width: selected ? 2 : 1,
           ),
         ),
@@ -482,7 +523,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: EditorialColors.lightOnSurfaceVariant,
+                  color: p.onSurfaceVariant,
                 ),
               ),
             Text(
@@ -490,7 +531,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
               style: GoogleFonts.jetBrainsMono(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: EditorialColors.lightOnSurface,
+                color: p.onSurface,
               ),
             ),
           ],
@@ -501,6 +542,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
 
   @override
   Widget build(BuildContext context) {
+    final p = EditorialPalette.of(context);
     final auth = context.watch<AppAuthProvider>();
     final locationProvider = context.watch<LocationProvider>();
 
@@ -524,31 +566,44 @@ class _RegistrationScreenState extends State<RegistrationScreen>
             ? _selectedMandal!
             : mandals.first);
 
-    return Scaffold(
-      backgroundColor: EditorialColors.lightSurface,
+    return PopScope(
+      canPop: _currentStep == 1,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _currentStep == 2) {
+          setState(() => _currentStep = 1);
+        }
+      },
+      child: Scaffold(
+      backgroundColor: p.surface,
       appBar: AppBar(
-        backgroundColor: EditorialColors.lightSurface,
-        foregroundColor: EditorialColors.lightOnSurface,
+        backgroundColor: p.surface,
+        foregroundColor: p.onSurface,
         elevation: 0,
         scrolledUnderElevation: 0,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
           child: Divider(
             height: 1,
-            color: EditorialColors.lightOutlineVariant,
+            color: p.outlineVariant,
           ),
         ),
         leading: Padding(
           padding: const EdgeInsets.all(8),
           child: InkWell(
-            onTap: () => Navigator.of(context).pop(),
+            onTap: () {
+              if (_currentStep == 2) {
+                setState(() => _currentStep = 1);
+              } else {
+                Navigator.of(context).pop();
+              }
+            },
             borderRadius: BorderRadius.circular(20),
             child: Container(
               decoration: BoxDecoration(
-                color: EditorialColors.lightCard,
+                color: p.card,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: EditorialColors.lightOutlineVariant,
+                  color: p.outlineVariant,
                 ),
               ),
               child: const Icon(Icons.arrow_back, size: 20),
@@ -559,19 +614,23 @@ class _RegistrationScreenState extends State<RegistrationScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'కొత్త రిపోర్టర్ రిజిస్ట్రేషన్',
+              _currentStep == 1
+                  ? 'కొత్త రిపోర్టర్ రిజిస్ట్రేషన్'
+                  : 'ప్లాన్ & పేమెంట్',
               style: GoogleFonts.notoSansTelugu(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: EditorialColors.lightOnSurface,
+                color: p.onSurface,
               ),
             ),
             Text(
-              '3-Step Identity, KYC & Plan',
+              _currentStep == 1
+                  ? 'Step 1 of 2 • Identity, KYC & Terms'
+                  : 'Step 2 of 2 • Plan & Cashfree Payment',
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: EditorialColors.lightOnSurfaceVariant,
+                color: p.onSurfaceVariant,
               ),
             ),
           ],
@@ -584,7 +643,8 @@ class _RegistrationScreenState extends State<RegistrationScreen>
             constraints: const BoxConstraints(maxWidth: 440),
             child: Form(
               key: _formKey,
-              child: Column(
+              child: _currentStep == 1
+                  ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Section 1: Reporter Identity
@@ -596,9 +656,10 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                         controller: _nameController,
                         style: GoogleFonts.notoSansTelugu(
                           fontSize: 14,
-                          color: EditorialColors.lightOnSurface,
+                          color: p.onSurface,
                         ),
                         decoration: EditorialTheme.inputDecoration(
+                          context: context,
                           hintText: 'రమేష్ కుమార్',
                         ),
                         validator: (v) => (v == null || v.trim().isEmpty)
@@ -618,9 +679,10 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                                   controller: _designationController,
                                   style: GoogleFonts.notoSansTelugu(
                                     fontSize: 14,
-                                    color: EditorialColors.lightOnSurface,
+                                    color: p.onSurface,
                                   ),
                                   decoration: EditorialTheme.inputDecoration(
+                          context: context,
                                     hintText: 'మండల రిపోర్టర్',
                                   ),
                                 ),
@@ -638,9 +700,10 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                                   keyboardType: TextInputType.phone,
                                   style: GoogleFonts.jetBrainsMono(
                                     fontSize: 13,
-                                    color: EditorialColors.lightOnSurface,
+                                    color: p.onSurface,
                                   ),
                                   decoration: EditorialTheme.inputDecoration(
+                          context: context,
                                     hintText: '9848032145',
                                   ),
                                   validator: (v) =>
@@ -663,13 +726,23 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                               children: [
                                 _fieldLabel('District (జిల్లా)'),
                                 DropdownButtonFormField<String>(
+                                  key: ValueKey(
+                                    'district-$_accountType-${districts.length}-$activeDistrict',
+                                  ),
                                   initialValue:
                                       activeDistrict.isEmpty ? null : activeDistrict,
                                   isExpanded: true,
-                                  decoration: EditorialTheme.inputDecoration(),
+                                  hint: Text(
+                                    locationProvider.isLoading
+                                        ? 'Loading...'
+                                        : 'Select District',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  decoration: EditorialTheme.inputDecoration(
+                          context: context,),
                                   style: GoogleFonts.notoSansTelugu(
                                     fontSize: 13.5,
-                                    color: EditorialColors.lightOnSurface,
+                                    color: p.onSurface,
                                   ),
                                   items: districts
                                       .map(
@@ -701,13 +774,23 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                               children: [
                                 _fieldLabel('Mandal (మండలం)'),
                                 DropdownButtonFormField<String>(
+                                  key: ValueKey(
+                                    'mandal-$_accountType-$activeDistrict-${mandals.length}-$activeMandal',
+                                  ),
                                   initialValue:
                                       activeMandal.isEmpty ? null : activeMandal,
                                   isExpanded: true,
-                                  decoration: EditorialTheme.inputDecoration(),
+                                  hint: Text(
+                                    locationProvider.isLoading
+                                        ? 'Loading...'
+                                        : 'Select Mandal',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  decoration: EditorialTheme.inputDecoration(
+                          context: context,),
                                   style: GoogleFonts.notoSansTelugu(
                                     fontSize: 13.5,
-                                    color: EditorialColors.lightOnSurface,
+                                    color: p.onSurface,
                                   ),
                                   items: mandals
                                       .map(
@@ -731,6 +814,29 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                           ),
                         ],
                       ),
+                      if (districts.isEmpty && !locationProvider.isLoading)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  locationProvider.errorMessage ??
+                                      'జిల్లాలు లోడ్ కాలేదు. నెట్‌వర్క్ చెక్ చేసి మళ్లీ ప్రయత్నించండి.',
+                                  style: GoogleFonts.notoSansTelugu(
+                                    fontSize: 12,
+                                    color: EditorialColors.breakingCrimson,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    locationProvider.refreshLocations(),
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ),
                       const SizedBox(height: 12),
                       _fieldLabel('Email'),
                       TextFormField(
@@ -738,9 +844,10 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                         keyboardType: TextInputType.emailAddress,
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 14,
-                          color: EditorialColors.lightOnSurface,
+                          color: p.onSurface,
                         ),
                         decoration: EditorialTheme.inputDecoration(
+                          context: context,
                           hintText: 'reporter@navanidhinews.in',
                         ),
                         validator: (v) => (v == null || !v.contains('@'))
@@ -761,9 +868,10 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                                   obscureText: true,
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 14,
-                                    color: EditorialColors.lightOnSurface,
+                                    color: p.onSurface,
                                   ),
                                   decoration: EditorialTheme.inputDecoration(
+                          context: context,
                                     hintText: '••••••••',
                                   ),
                                   validator: (v) => (v == null || v.length < 6)
@@ -784,9 +892,10 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                                   obscureText: true,
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 14,
-                                    color: EditorialColors.lightOnSurface,
+                                    color: p.onSurface,
                                   ),
                                   decoration: EditorialTheme.inputDecoration(
+                          context: context,
                                     hintText: '••••••••',
                                   ),
                                   validator: (v) {
@@ -865,11 +974,11 @@ class _RegistrationScreenState extends State<RegistrationScreen>
 
                   const SizedBox(height: 18),
 
-                  // Section 3: Account Type, Plan & Payment
+                  // Section 3: Account Type & Terms
                   _sectionCard(
                     title: _accountType == 'poster_maker'
-                        ? '2. Account Type, Plan & Cashfree Payment'
-                        : '3. Account Type, Plan & Cashfree Payment',
+                        ? '2. Account Type & Terms'
+                        : '3. Account Type & Terms',
                     children: [
                       _fieldLabel('Account Type (అకౌంట్ రకం)'),
                       Row(
@@ -883,13 +992,13 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
                                   color: _accountType == 'reporter'
-                                      ? EditorialColors.lightSurfaceLow
-                                      : EditorialColors.lightSurface,
+                                      ? p.cardHigh
+                                      : p.surface,
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
                                     color: _accountType == 'reporter'
                                         ? EditorialColors.breakingCrimson
-                                        : EditorialColors.lightOutlineVariant,
+                                        : p.outlineVariant,
                                     width: _accountType == 'reporter' ? 2 : 1,
                                   ),
                                 ),
@@ -901,15 +1010,14 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                                       style: GoogleFonts.plusJakartaSans(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w700,
-                                        color: EditorialColors.lightOnSurface,
+                                        color: p.onSurface,
                                       ),
                                     ),
                                     Text(
                                       'పబ్లిక్ ఫీడ్‌లో పోస్ట్',
                                       style: GoogleFonts.notoSansTelugu(
                                         fontSize: 11,
-                                        color: EditorialColors
-                                            .lightOnSurfaceVariant,
+                                        color: p.onSurfaceVariant,
                                       ),
                                     ),
                                   ],
@@ -927,13 +1035,13 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
                                   color: _accountType == 'poster_maker'
-                                      ? EditorialColors.lightSurfaceLow
-                                      : EditorialColors.lightSurface,
+                                      ? p.cardHigh
+                                      : p.surface,
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
                                     color: _accountType == 'poster_maker'
                                         ? EditorialColors.pressGold
-                                        : EditorialColors.lightOutlineVariant,
+                                        : p.outlineVariant,
                                     width:
                                         _accountType == 'poster_maker' ? 2 : 1,
                                   ),
@@ -946,15 +1054,14 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                                       style: GoogleFonts.plusJakartaSans(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w700,
-                                        color: EditorialColors.lightOnSurface,
+                                        color: p.onSurface,
                                       ),
                                     ),
                                     Text(
                                       'సొంత పేరు & షేర్ లింక్',
                                       style: GoogleFonts.notoSansTelugu(
                                         fontSize: 11,
-                                        color: EditorialColors
-                                            .lightOnSurfaceVariant,
+                                        color: p.onSurfaceVariant,
                                       ),
                                     ),
                                   ],
@@ -1002,9 +1109,10 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                           controller: _customBrandController,
                           style: GoogleFonts.notoSansTelugu(
                             fontSize: 14,
-                            color: EditorialColors.lightOnSurface,
+                            color: p.onSurface,
                           ),
                           decoration: EditorialTheme.inputDecoration(
+                          context: context,
                             hintText: 'ఉదా: శ్రీనిధి న్యూస్',
                           ),
                           validator: (v) {
@@ -1016,7 +1124,153 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                           },
                         ),
                       ],
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
+                      Material(
+                        color: Colors.transparent,
+                        child: Column(
+                          children: [
+                            CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        activeColor: EditorialColors.breakingCrimson,
+                        value: _acceptedTerms,
+                        onChanged: (v) =>
+                            setState(() => _acceptedTerms = v ?? false),
+                        title: GestureDetector(
+                          onTap: () => _openLegalPage(LegalDocType.terms),
+                          child: Text.rich(
+                            TextSpan(
+                              text: 'I accept ',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13.5,
+                                color: p.onSurface,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: 'Terms & Conditions',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    color: EditorialColors.breakingCrimson,
+                                    decoration: TextDecoration.underline,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        activeColor: EditorialColors.breakingCrimson,
+                        value: _acceptedPrivacy,
+                        onChanged: (v) =>
+                            setState(() => _acceptedPrivacy = v ?? false),
+                        title: GestureDetector(
+                          onTap: () => _openLegalPage(LegalDocType.privacy),
+                          child: Text.rich(
+                            TextSpan(
+                              text: 'I accept ',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13.5,
+                                color: p.onSurface,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: 'Privacy Policy',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    color: EditorialColors.breakingCrimson,
+                                    decoration: TextDecoration.underline,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed: auth.isLoading
+                              ? null
+                              : () => _proceedToPaymentStep(
+                                    activeDistrict,
+                                    activeMandal,
+                                  ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: EditorialColors.breakingCrimson,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: auth.isLoading
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(
+                                  'Continue to Payment →',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              )
+                  : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _sectionCard(
+                    title: 'Verified Details',
+                    children: [
+                      Text(
+                        '${_nameController.text.trim()} • ${_emailController.text.trim()}',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: p.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '$_validatedMandal, $_validatedDistrict • ${_accountType == 'poster_maker' ? 'Poster Maker' : 'Public Reporter'}',
+                        style: GoogleFonts.notoSansTelugu(
+                          fontSize: 12.5,
+                          color: p.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _paymentLoading || _completingRegistration
+                              ? null
+                              : () => setState(() => _currentStep = 1),
+                          icon: const Icon(Icons.edit_outlined, size: 16),
+                          label: const Text('వివరాలు మార్చండి (Edit Details)'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _sectionCard(
+                    title: 'Select Plan & Pay via Cashfree',
+                    children: [
                       Row(
                         children: [
                           Expanded(
@@ -1040,7 +1294,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                         ],
                       ),
                       const SizedBox(height: 14),
-                      if (_paymentPaid)
+                      if (_paymentPaid) ...[
                         Container(
                           constraints: const BoxConstraints(minHeight: 54),
                           padding: const EdgeInsets.symmetric(
@@ -1077,8 +1331,44 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                               ),
                             ],
                           ),
-                        )
-                      else
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 48,
+                          child: ElevatedButton(
+                            onPressed: auth.isLoading || _completingRegistration
+                                ? null
+                                : () => _register(
+                                      _validatedDistrict,
+                                      _validatedMandal,
+                                    ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: EditorialColors.breakingCrimson,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            child: auth.isLoading || _completingRegistration
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    'Complete Registration & Go to Login',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ] else
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -1086,8 +1376,8 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                               onPressed: _paymentLoading
                                   ? null
                                   : () => _startCashfreePayment(
-                                        activeDistrict,
-                                        activeMandal,
+                                        _validatedDistrict,
+                                        _validatedMandal,
                                       ),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: EditorialColors.pressGold,
@@ -1144,107 +1434,6 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                             ],
                           ],
                         ),
-                      const SizedBox(height: 10),
-                      Material(
-                        color: Colors.transparent,
-                        child: Column(
-                          children: [
-                            CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        activeColor: EditorialColors.breakingCrimson,
-                        value: _acceptedTerms,
-                        onChanged: (v) =>
-                            setState(() => _acceptedTerms = v ?? false),
-                        title: GestureDetector(
-                          onTap: () => _openLegalPage(LegalDocType.terms),
-                          child: Text.rich(
-                            TextSpan(
-                              text: 'I accept ',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 13.5,
-                                color: EditorialColors.lightOnSurface,
-                              ),
-                              children: [
-                                TextSpan(
-                                  text: 'Terms & Conditions',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    color: EditorialColors.breakingCrimson,
-                                    decoration: TextDecoration.underline,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        activeColor: EditorialColors.breakingCrimson,
-                        value: _acceptedPrivacy,
-                        onChanged: (v) =>
-                            setState(() => _acceptedPrivacy = v ?? false),
-                        title: GestureDetector(
-                          onTap: () => _openLegalPage(LegalDocType.privacy),
-                          child: Text.rich(
-                            TextSpan(
-                              text: 'I accept ',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 13.5,
-                                color: EditorialColors.lightOnSurface,
-                              ),
-                              children: [
-                                TextSpan(
-                                  text: 'Privacy Policy',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    color: EditorialColors.breakingCrimson,
-                                    decoration: TextDecoration.underline,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        height: 48,
-                        child: ElevatedButton(
-                          onPressed: auth.isLoading
-                              ? null
-                              : () => _register(activeDistrict, activeMandal),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: EditorialColors.breakingCrimson,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          child: auth.isLoading
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Text(
-                                  'Submit Registration & KYC',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                        ),
-                      ),
                     ],
                   ),
                 ],
@@ -1253,6 +1442,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
           ),
         ),
       ),
+    ),
     );
   }
 }

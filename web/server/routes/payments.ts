@@ -53,6 +53,22 @@ paymentRoutes.post(
 
     const accountType =
       body.accountType === "poster_maker" ? "poster_maker" : "reporter";
+    const customerEmail = (body.customerEmail || "").trim().toLowerCase();
+    if (customerEmail) {
+      const emailTaken = await pool.query(
+        `SELECT 1 FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+        [customerEmail]
+      );
+      if (emailTaken.rows.length > 0) {
+        return c.json(
+          {
+            error:
+              "ఈ ఇమెయిల్ ఇప్పటికే రిజిస్టర్ అయింది. దయచేసి వేరే ఇమెయిల్ ఇవ్వండి లేదా లాగిన్ అవ్వండి.",
+          },
+          409
+        );
+      }
+    }
     if (accountType === "reporter" && body.district && body.mandal) {
       const taken = await pool.query(
         `SELECT 1 FROM users
