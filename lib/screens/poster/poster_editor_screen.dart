@@ -17,6 +17,7 @@ import '../../models/news_post.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
 import '../../providers/news_provider.dart';
+import '../../widgets/app_feedback.dart';
 import '../../widgets/news_card.dart';
 import '../../widgets/news_poster_card.dart';
 
@@ -104,17 +105,14 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
     final user = auth.userProfile;
 
     if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('వార్త పబ్లిష్ చేయడానికి ముందుగా లాగిన్ అవ్వండి'),
-        ),
+      AppFeedback.showWarning(
+        context,
+        'వార్త పబ్లిష్ చేయడానికి ముందుగా లాగిన్ అవ్వండి',
       );
       return;
     }
     if (_selectedImageBytes == null || _headlineController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ఫోటో మరియు హెడ్‌లైన్ తప్పనిసరి')),
-      );
+      AppFeedback.showWarning(context, 'ఫోటో మరియు హెడ్‌లైన్ తప్పనిసరి');
       return;
     }
 
@@ -564,10 +562,9 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
         ),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(news.errorMessage ?? 'పబ్లిష్ విఫలమైంది'),
-        ),
+      AppFeedback.showError(
+        context,
+        news.errorMessage ?? 'పబ్లిష్ విఫలమైంది',
       );
     }
   }

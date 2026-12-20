@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
+import '../../widgets/app_feedback.dart';
 
 class SubscriptionScreen extends StatefulWidget {
   const SubscriptionScreen({super.key});
@@ -44,9 +45,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
     final auth = context.read<AppAuthProvider>();
     final user = auth.userProfile;
     if (!auth.isAuthenticated || user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ముందుగా లాగిన్ అవ్వండి')),
-      );
+      AppFeedback.showWarning(context, 'ముందుగా లాగిన్ అవ్వండి');
       return;
     }
 
@@ -71,8 +70,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      AppFeedback.showError(
+        context,
+        e.toString().replaceFirst('Exception: ', ''),
       );
     } finally {
       if (mounted) setState(() => _paying = false);
@@ -92,18 +92,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
       if (!mounted) return;
       if (ok) {
         setState(() => _pendingOrderId = null);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '${_isYearlySelected ? "Yearly" : "Monthly"} సబ్‌స్క్రిప్షన్ యాక్టివేట్ అయింది! ✓',
-            ),
-          ),
+        AppFeedback.showSuccess(
+          context,
+          '${_isYearlySelected ? "Yearly" : "Monthly"} సబ్‌స్క్రిప్షన్ యాక్టివేట్ అయింది!',
         );
       } else if (!silentIfPending) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(auth.errorMessage ?? 'సబ్‌స్క్రిప్షన్ విఫలమైంది'),
-          ),
+        AppFeedback.showError(
+          context,
+          auth.errorMessage ?? 'సబ్‌స్క్రిప్షన్ విఫలమైంది',
         );
       }
     } finally {

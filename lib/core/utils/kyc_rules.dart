@@ -1,8 +1,13 @@
 class KycValidationResult {
   final bool valid;
+  final bool isWarning;
   final String message;
 
-  const KycValidationResult({required this.valid, this.message = ''});
+  const KycValidationResult({
+    required this.valid,
+    this.isWarning = false,
+    this.message = '',
+  });
 
   static const ok = KycValidationResult(valid: true);
 }
@@ -81,6 +86,17 @@ bool matchesEnglishName(String enteredName, String ocrText) {
     }
   }
   return false;
+}
+
+bool hasAadhaarFrontKeywords(String ocrText) {
+  final upper = ocrText.toUpperCase();
+  return upper.contains('GOVERNMENT OF INDIA') ||
+      upper.contains('GOVT OF INDIA') ||
+      upper.contains('AADHAAR') ||
+      upper.contains('YEAR OF BIRTH') ||
+      upper.contains('DOB') ||
+      upper.contains('MALE') ||
+      upper.contains('FEMALE');
 }
 
 bool hasAadhaarBackMarkers(String ocrText) {

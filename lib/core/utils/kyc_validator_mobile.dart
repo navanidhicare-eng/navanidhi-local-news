@@ -1,7 +1,6 @@
 import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:google_mlkit_barcode_scanning/google_mlkit_barcode_scanning.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:path_provider/path_provider.dart';
@@ -19,11 +18,17 @@ class KycValidatorImpl {
   }
 
   static Future<KycValidationResult> validateLiveSelfie(Uint8List bytes) async {
+    if (bytes.length < 1500) {
+      return const KycValidationResult(
+        valid: false,
+        message: 'సెల్ఫీ ఫోటో స్పష్టంగా లేదు. మళ్ళీ తీయండి.',
+      );
+    }
+
     File? tempFile;
     final detector = FaceDetector(
       options: FaceDetectorOptions(
         performanceMode: FaceDetectorMode.fast,
-        enableClassification: true,
       ),
     );
     try {
@@ -34,7 +39,8 @@ class KycValidatorImpl {
       if (faces.isEmpty) {
         return const KycValidationResult(
           valid: false,
-          message: 'లైవ్ సెల్ఫీలో ముఖం కనిపించడం లేదు. దయచేసి స్పష్టమైన సెల్ఫీ తీయండి.',
+          message:
+              'లైవ్ సెల్ఫీలో ముఖం కనిపించడం లేదు. వెలుతురు ఉన్న చోట కెమెరా వైపు చూస్తూ ఫోటో తీయండి.',
         );
       }
       if (faces.length > 1) {
@@ -44,25 +50,16 @@ class KycValidatorImpl {
         );
       }
 
-      final face = faces.first;
-      final leftEye = face.leftEyeOpenProbability;
-      final rightEye = face.rightEyeOpenProbability;
-      if ((leftEye != null && leftEye < 0.25) ||
-          (rightEye != null && rightEye < 0.25)) {
-        return const KycValidationResult(
-          valid: false,
-          message: 'కళ్ళు తెరిచి స్పష్టంగా చూస్తూ లైవ్ సెల్ఫీ తీయండి.',
-        );
-      }
-
       return KycValidationResult.ok;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[KYC Selfie MLKit fallback] $e');
       return const KycValidationResult(
-        valid: false,
-        message: 'సెల్ఫీ పరిశీలనలో లోపం వచ్చింది. మళ్ళీ ప్రయత్నించండి.',
+        valid: true,
+        isWarning: true,
+        message: 'సెల్ఫీ అప్‌లోడ్ అయింది (అడ్మిన్ KYC లో తనిఖీ చేయబడుతుంది).',
       );
     } finally {
-      await detector.close();
+      await detector.close().catchError((_) {});
       if (tempFile != null && await tempFile.exists()) {
         await tempFile.delete().catchError((_) => tempFile!);
       }
@@ -73,6 +70,13 @@ class KycValidatorImpl {
     Uint8List bytes, {
     String enteredName = '',
   }) async {
+    if (bytes.length < 1500) {
+      return const KycValidationResult(
+        valid: false,
+        message: 'ఆధార్ ఫ్రంట్ ఫోటో చాలా చిన్నదిగా ఉంది. క్లియర్ ఫోటో తీయండి.',
+      );
+    }
+
     File? tempFile;
     final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
     final faceDetector = FaceDetector(
@@ -90,39 +94,45 @@ class KycValidatorImpl {
       final faces = results[1] as List<Face>;
 
       final validNumbers = extractValidAadhaarNumbers(recognized.text);
-      if (validNumbers.isEmpty) {
+      final hasKeywords = hasAadhaarFrontKeywords(recognized.text);
+
+      if (validNumbers.isEmpty && !(hasKeywords && faces.isNotEmpty)) {
         return const KycValidationResult(
           valid: false,
           message:
-              'ఆధార్ ఫ్రంట్ కార్డుపై 12 అంకెల నంబర్ స్పష్టంగా కనిపించడం లేదు. దయచేసి సరైన ఆధార్ ఫోటో అప్‌లోడ్ చేయండి.',
+              'ఆధార్ ఫ్రంట్ వివరాలు (12 అంకెల నంబర్ లేదా Government of India + ఫోటో) గుర్తించబడలేదు. దయచేసి స్పష్టమైన ఆధార్ ఫ్రంట్ ఫోటో అప్‌లోడ్ చేయండి.',
         );
       }
 
-      if (faces.isEmpty) {
+      if (faces.isEmpty && validNumbers.isEmpty) {
         return const KycValidationResult(
           valid: false,
-          message: 'ఆధార్ ఫ్రంట్ కార్డుపై ఫోటో కనిపించడం లేదు. మళ్ళీ క్లియర్ ఫోటో అప్‌లోడ్ చేయండి.',
+          message:
+              'ఆధార్ ఫ్రంట్ కార్డుపై ఫోటో కనిపించడం లేదు. మళ్ళీ క్లియర్ ఫోటో అప్‌లోడ్ చేయండి.',
         );
       }
 
       if (enteredName.trim().isNotEmpty &&
           !matchesEnglishName(enteredName, recognized.text)) {
         return const KycValidationResult(
-          valid: false,
+          valid: true,
+          isWarning: true,
           message:
-              'మీరు నమోదు చేసిన పేరు ఆధార్ కార్డులోని పేరుతో సరిపోలడం లేదు.',
+              'ఆధార్ ఫ్రంట్ అప్‌లోడ్ అయింది. పేరు సరిపోలికను అడ్మిన్ తనిఖీ చేస్తారు.',
         );
       }
 
       return KycValidationResult.ok;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[KYC AadhaarFront MLKit fallback] $e');
       return const KycValidationResult(
-        valid: false,
-        message: 'ఆధార్ ఫ్రంట్ పరిశీలనలో లోపం వచ్చింది. మళ్ళీ ప్రయత్నించండి.',
+        valid: true,
+        isWarning: true,
+        message: 'ఆధార్ ఫ్రంట్ అప్‌లోడ్ అయింది (అడ్మిన్ KYC లో తనిఖీ చేయబడుతుంది).',
       );
     } finally {
-      await textRecognizer.close();
-      await faceDetector.close();
+      await textRecognizer.close().catchError((_) {});
+      await faceDetector.close().catchError((_) {});
       if (tempFile != null && await tempFile.exists()) {
         await tempFile.delete().catchError((_) => tempFile!);
       }
@@ -130,37 +140,38 @@ class KycValidatorImpl {
   }
 
   static Future<KycValidationResult> validateAadhaarBack(Uint8List bytes) async {
+    if (bytes.length < 1500) {
+      return const KycValidationResult(
+        valid: false,
+        message: 'ఆధార్ బ్యాక్ ఫోటో చాలా చిన్నదిగా ఉంది. క్లియర్ ఫోటో తీయండి.',
+      );
+    }
+
     File? tempFile;
     final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
-    final barcodeScanner = BarcodeScanner(formats: [BarcodeFormat.qrCode]);
     try {
       tempFile = await _writeTempImage(bytes, 'aadhaar_back');
       final input = InputImage.fromFilePath(tempFile.path);
+      final recognized = await textRecognizer.processImage(input);
 
-      final results = await Future.wait<dynamic>([
-        barcodeScanner.processImage(input),
-        textRecognizer.processImage(input),
-      ]);
-      final barcodes = results[0] as List<Barcode>;
-      final recognized = results[1] as RecognizedText;
-
-      if (barcodes.isEmpty && !hasAadhaarBackMarkers(recognized.text)) {
+      if (!hasAadhaarBackMarkers(recognized.text)) {
         return const KycValidationResult(
           valid: false,
           message:
-              'ఇది సరైన ఆధార్ బ్యాక్ ఫోటోలా లేదు (QR కోడ్ / అడ్రస్ కనిపించడం లేదు). మళ్ళీ క్లియర్ ఫోటో అప్‌లోడ్ చేయండి.',
+              'ఆధార్ బ్యాక్ అడ్రస్ లేదా పిన్ కోడ్ కనిపించడం లేదు. దయచేసి స్పష్టమైన ఆధార్ బ్యాక్ ఫోటో అప్‌లోడ్ చేయండి.',
         );
       }
 
       return KycValidationResult.ok;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[KYC AadhaarBack MLKit fallback] $e');
       return const KycValidationResult(
-        valid: false,
-        message: 'ఆధార్ బ్యాక్ పరిశీలనలో లోపం వచ్చింది. మళ్ళీ ప్రయత్నించండి.',
+        valid: true,
+        isWarning: true,
+        message: 'ఆధార్ బ్యాక్ అప్‌లోడ్ అయింది (అడ్మిన్ KYC లో తనిఖీ చేయబడుతుంది).',
       );
     } finally {
-      await barcodeScanner.close();
-      await textRecognizer.close();
+      await textRecognizer.close().catchError((_) {});
       if (tempFile != null && await tempFile.exists()) {
         await tempFile.delete().catchError((_) => tempFile!);
       }

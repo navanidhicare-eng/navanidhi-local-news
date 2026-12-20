@@ -68,7 +68,7 @@ jobs:
           echo "name=$VER_NAME" >> $GITHUB_OUTPUT
           echo "build=$BUILD_NUM" >> $GITHUB_OUTPUT
 
-      - name: Build Signed Release APK
+      - name: Build Signed Universal Phone APK (arm64 + arm32)
         run: |
           flutter build apk --release \
             --dart-define=PUBLIC_WEB_URL=${{ vars.PUBLIC_WEB_URL || 'https://news.navanidhi.org' }}

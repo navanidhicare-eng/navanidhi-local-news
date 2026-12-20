@@ -9,6 +9,7 @@ import '../../core/theme/editorial_theme.dart';
 import '../../core/utils/kyc_validator.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
+import '../../widgets/app_feedback.dart';
 import 'legal_document_screen.dart';
 
 class RegistrationScreen extends StatefulWidget {
@@ -106,10 +107,9 @@ class _RegistrationScreenState extends State<RegistrationScreen>
     } catch (_) {
       if (cameraOnly && !kIsWeb) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('లైవ్ సెల్ఫీ కోసం కెమెరా అనుమతి అవసరం.'),
-          ),
+        AppFeedback.showWarning(
+          context,
+          'లైవ్ సెల్ఫీ కోసం కెమెరా అనుమతి అవసరం.',
         );
         return;
       }
@@ -127,10 +127,13 @@ class _RegistrationScreenState extends State<RegistrationScreen>
       final result = await validator(bytes);
       if (!mounted) return;
       if (!result.valid) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result.message)),
-        );
+        AppFeedback.showError(context, result.message);
         return;
+      }
+      if (result.isWarning && result.message.isNotEmpty) {
+        AppFeedback.showWarning(context, result.message);
+      } else {
+        AppFeedback.showSuccess(context, 'ఫోటో ధృవీకరించబడింది ✓');
       }
     }
     if (!mounted) return;
@@ -139,20 +142,15 @@ class _RegistrationScreenState extends State<RegistrationScreen>
 
   Future<void> _startCashfreePayment(String district, String mandal) async {
     if (district.isEmpty || mandal.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('దయచేసి జిల్లా మరియు మండలం ఎంచుకోండి'),
-        ),
-      );
+      AppFeedback.showWarning(context, 'దయచేసి జిల్లా మరియు మండలం ఎంచుకోండి');
       return;
     }
     if (_nameController.text.trim().isEmpty ||
         !_emailController.text.contains('@') ||
         _phoneController.text.trim().length < 10) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('పేమెంట్ చేయడానికి ముందు పేరు, ఫోన్ నంబర్ మరియు ఇమెయిల్ నమోదు చేయండి'),
-        ),
+      AppFeedback.showWarning(
+        context,
+        'పేమెంట్ చేయడానికి ముందు పేరు, ఫోన్ నంబర్ మరియు ఇమెయిల్ నమోదు చేయండి',
       );
       return;
     }
@@ -184,8 +182,9 @@ class _RegistrationScreenState extends State<RegistrationScreen>
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      AppFeedback.showError(
+        context,
+        e.toString().replaceFirst('Exception: ', ''),
       );
     } finally {
       if (mounted) setState(() => _paymentLoading = false);
@@ -203,20 +202,20 @@ class _RegistrationScreenState extends State<RegistrationScreen>
       if (!mounted) return;
       setState(() => _paymentPaid = paid);
       if (paid || !silentIfPending) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              paid
-                  ? 'Cashfree పేమెంట్ నిర్ధారించబడింది ✓'
-                  : 'పేమెంట్ ఇంకా పూర్తి కాలేదు (${status['orderStatus'] ?? 'PENDING'}). దయచేసి పేమెంట్ పూర్తి చేసి మళ్ళీ ప్రయత్నించండి.',
-            ),
-          ),
-        );
+        if (paid) {
+          AppFeedback.showSuccess(context, 'Cashfree పేమెంట్ నిర్ధారించబడింది ✓');
+        } else {
+          AppFeedback.showWarning(
+            context,
+            'పేమెంట్ ఇంకా పూర్తి కాలేదు (${status['orderStatus'] ?? 'PENDING'}). దయచేసి పేమెంట్ పూర్తి చేసి మళ్ళీ ప్రయత్నించండి.',
+          );
+        }
       }
     } catch (e) {
       if (!mounted || silentIfPending) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      AppFeedback.showError(
+        context,
+        e.toString().replaceFirst('Exception: ', ''),
       );
     } finally {
       if (mounted) setState(() => _paymentLoading = false);
@@ -227,10 +226,9 @@ class _RegistrationScreenState extends State<RegistrationScreen>
     if (!_formKey.currentState!.validate()) return;
 
     if (district.isEmpty || mandal.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('ప్రస్తుతం ఖాళీగా ఉన్న మండలం లేదు. దయచేసి వేరే మండలం లేదా Poster Maker ఎంచుకోండి.'),
-        ),
+      AppFeedback.showWarning(
+        context,
+        'ప్రస్తుతం ఖాళీగా ఉన్న మండలం లేదు. దయచేసి వేరే మండలం లేదా Poster Maker ఎంచుకోండి.',
       );
       return;
     }
@@ -239,34 +237,25 @@ class _RegistrationScreenState extends State<RegistrationScreen>
         (_livePhotoBytes == null ||
             _aadharFrontBytes == null ||
             _aadharBackBytes == null)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'దయచేసి Live Photo మరియు ఆధార్ ఫ్రంట్ & బ్యాక్ అప్‌లోడ్ చేయండి',
-          ),
-        ),
+      AppFeedback.showWarning(
+        context,
+        'దయచేసి Live Photo మరియు ఆధార్ ఫ్రంట్ & బ్యాక్ అప్‌లోడ్ చేయండి',
       );
       return;
     }
 
     if (!_paymentPaid || _paymentOrderId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'దయచేసి Cashfree ద్వారా ఆన్‌లైన్ పేమెంట్ పూర్తి చేసి Verify చేయండి',
-          ),
-        ),
+      AppFeedback.showWarning(
+        context,
+        'దయచేసి Cashfree ద్వారా ఆన్‌లైన్ పేమెంట్ పూర్తి చేసి Verify చేయండి',
       );
       return;
     }
 
     if (!_acceptedTerms || !_acceptedPrivacy) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'దయచేసి Terms & Conditions మరియు Privacy Policy చెక్ బాక్సులు టిక్ చేయండి',
-          ),
-        ),
+      AppFeedback.showWarning(
+        context,
+        'దయచేసి Terms & Conditions మరియు Privacy Policy చెక్ బాక్సులు టిక్ చేయండి',
       );
       return;
     }
@@ -295,11 +284,15 @@ class _RegistrationScreenState extends State<RegistrationScreen>
 
     if (!mounted) return;
     if (ok) {
+      AppFeedback.showSuccess(
+        context,
+        _accountType == 'poster_maker'
+            ? 'పోస్టర్ మేకర్ అకౌంట్ యాక్టివేట్ అయింది!'
+            : 'రిజిస్ట్రేషన్ పూర్తయింది — అడ్మిన్ అప్రూవల్ కోసం పంపబడింది.',
+      );
       Navigator.of(context).pop();
     } else if (auth.errorMessage != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(auth.errorMessage!)),
-      );
+      AppFeedback.showError(context, auth.errorMessage!);
     }
   }
 
