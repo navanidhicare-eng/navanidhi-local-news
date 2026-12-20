@@ -229,6 +229,7 @@ export default function AdminDashboardPage() {
 
   const [stats, setStats] = useState<StatsData | null>(null);
   const [reporters, setReporters] = useState<ReporterItem[]>([]);
+  const [approvingUid, setApprovingUid] = useState<string | null>(null);
   const [reporterFilter, setReporterFilter] = useState<ReporterFilter>("all");
   const [reporterQuery, setReporterQuery] = useState("");
   const [ads, setAds] = useState<AdItem[]>([]);
@@ -443,11 +444,21 @@ export default function AdminDashboardPage() {
   }
 
   async function setApproval(uid: string, approvalStatus: "approved" | "rejected") {
-    await api(`/admin/reporters/${uid}/approval`, {
-      method: "PATCH",
-      body: JSON.stringify({ approvalStatus }),
-    });
-    await loadAll(token);
+    setApprovingUid(uid);
+    try {
+      await api(`/admin/reporters/${uid}/approval`, {
+        method: "PATCH",
+        body: JSON.stringify({ approvalStatus }),
+      });
+      setReporters((prev) =>
+        prev.map((item) =>
+          item.uid === uid ? { ...item, approvalStatus } : item
+        )
+      );
+      await loadAll(token);
+    } finally {
+      setApprovingUid(null);
+    }
   }
 
   function printReporterDossier(r: ReporterItem) {
@@ -1111,22 +1122,32 @@ export default function AdminDashboardPage() {
                         )}
 
                         <div className="flex flex-wrap gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => setApproval(r.uid, "approved")}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors duration-300 cursor-pointer"
-                          >
-                            <Icon name="check" className="w-3.5 h-3.5" />
-                            <span>Approve</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setApproval(r.uid, "rejected")}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-semibold transition-colors duration-300 cursor-pointer"
-                          >
-                            <Icon name="x" className="w-3.5 h-3.5" />
-                            <span>Reject</span>
-                          </button>
+                          {r.approvalStatus !== "approved" && (
+                            <button
+                              type="button"
+                              disabled={approvingUid === r.uid}
+                              onClick={() => setApproval(r.uid, "approved")}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors duration-300 cursor-pointer"
+                            >
+                              <Icon name="check" className="w-3.5 h-3.5" />
+                              <span>
+                                {r.approvalStatus === "rejected" ? "Re-Approve" : "Approve"}
+                              </span>
+                            </button>
+                          )}
+                          {r.approvalStatus !== "rejected" && (
+                            <button
+                              type="button"
+                              disabled={approvingUid === r.uid}
+                              onClick={() => setApproval(r.uid, "rejected")}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-white text-xs font-semibold transition-colors duration-300 cursor-pointer"
+                            >
+                              <Icon name="x" className="w-3.5 h-3.5" />
+                              <span>
+                                {r.approvalStatus === "approved" ? "Revoke Access" : "Reject"}
+                              </span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => printReporterDossier(r)}
