@@ -4,17 +4,21 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:gal/gal.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/theme/editorial_theme.dart';
 import '../../core/utils/news_share_helper.dart';
+import '../../core/utils/screen_security.dart';
+import '../../models/news_post.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
 import '../../providers/news_provider.dart';
+import '../../widgets/news_card.dart';
+import '../../widgets/news_poster_card.dart';
 
 class PosterEditorScreen extends StatefulWidget {
   const PosterEditorScreen({super.key});
@@ -26,20 +30,19 @@ class PosterEditorScreen extends StatefulWidget {
 class _PosterEditorScreenState extends State<PosterEditorScreen> {
   final GlobalKey _posterKey = GlobalKey();
   final _headlineController = TextEditingController();
+  final _subHeadingController = TextEditingController();
   final _bodyController = TextEditingController();
 
   Uint8List? _selectedImageBytes;
-  String? _lastPickedPath;
   String _selectedFont = AppConstants.teluguFonts.first;
-  bool _isBreakingTemplate = true;
+  PosterTemplate _selectedTemplate = PosterTemplate.paperCut;
   String? _selectedDistrict;
   String? _selectedMandal;
-  String? _lastPublishedPostId;
-  bool _isProcessing = false;
 
   @override
   void dispose() {
     _headlineController.dispose();
+    _subHeadingController.dispose();
     _bodyController.dispose();
     super.dispose();
   }
@@ -50,85 +53,39 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
       imageQuality: 90,
     );
     if (picked == null) return;
-    _lastPickedPath = picked.path;
     final bytes = await picked.readAsBytes();
     setState(() => _selectedImageBytes = bytes);
   }
 
-  Future<void> _cropPhoto() async {
-    if (_selectedImageBytes == null || _lastPickedPath == null) {
-      await _pickPhoto();
-      return;
-    }
-    if (kIsWeb) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Web లో Crop బదులు Photo డైరెక్ట్‌గా అప్‌డేట్ అవుతుంది'),
-          ),
-        );
-      }
-      return;
-    }
-
-    final cropped = await ImageCropper().cropImage(
-      sourcePath: _lastPickedPath!,
-      aspectRatio: const CropAspectRatio(ratioX: 16, ratioY: 9),
-      uiSettings: [
-        AndroidUiSettings(
-          toolbarTitle: 'ఫోటో క్రాప్ చేయండి',
-          toolbarColor: Colors.red.shade700,
-          toolbarWidgetColor: Colors.white,
-        ),
-        IOSUiSettings(title: 'Crop Photo'),
-      ],
-    );
-
-    if (cropped != null) {
-      final bytes = await cropped.readAsBytes();
-      setState(() => _selectedImageBytes = bytes);
-    }
-  }
-
   void _showFontPicker() {
+    final p = EditorialPalette.of(context);
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF162032),
+      backgroundColor: p.card,
       builder: (ctx) => ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.symmetric(vertical: 12),
         children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Text(
-              'Select Telugu Font & Template',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
+              'Select Telugu Font',
+              style: GoogleFonts.outfit(
+                color: p.onSurface,
+                fontWeight: FontWeight.w700,
                 fontSize: 16,
               ),
             ),
           ),
-          SwitchListTile(
-            title: const Text(
-              'BREAKING NEWS Template',
-              style: TextStyle(color: Colors.white),
-            ),
-            value: _isBreakingTemplate,
-            onChanged: (v) {
-              setState(() => _isBreakingTemplate = v);
-              Navigator.pop(ctx);
-            },
-          ),
-          const Divider(color: Colors.white24),
+          Divider(color: p.outlineVariant),
           ...AppConstants.teluguFonts.map(
             (font) => ListTile(
               title: Text(
                 '$font - తెలుగు వార్త',
-                style: GoogleFonts.getFont(font, color: Colors.white),
+                style: GoogleFonts.getFont(font, color: p.onSurface),
               ),
               trailing: _selectedFont == font
-                  ? const Icon(Icons.check, color: Colors.amber)
+                  ? const Icon(Icons.check, color: EditorialColors.pressGold)
                   : null,
               onTap: () {
                 setState(() => _selectedFont = font);
@@ -141,97 +98,16 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
     );
   }
 
-  Future<Uint8List?> _capturePosterPng() async {
-    final boundary =
-        _posterKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-    if (boundary == null) return null;
-    final image = await boundary.toImage(pixelRatio: 3.0);
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    return byteData?.buffer.asUint8List();
-  }
-
-  Future<void> _downloadPoster() async {
-    setState(() => _isProcessing = true);
-    try {
-      final pngBytes = await _capturePosterPng();
-      if (pngBytes == null) return;
-      if (kIsWeb) {
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [
-              XFile.fromData(
-                pngBytes,
-                mimeType: 'image/png',
-                name: 'telugu_news_poster.png',
-              ),
-            ],
-            text: _headlineController.text.trim(),
-          ),
-        );
-        return;
-      }
-      await Gal.putImageBytes(
-        pngBytes,
-        name: 'telugu_news_${DateTime.now().millisecondsSinceEpoch}',
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('పోస్టర్ గ్యాలరీలో సేవ్ అయింది!')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('సేవ్ చేయడంలో లోపం: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isProcessing = false);
-    }
-  }
-
-  Future<void> _sharePoster() async {
-    setState(() => _isProcessing = true);
-    try {
-      final pngBytes = await _capturePosterPng();
-      if (pngBytes == null) return;
-
-      final link = _lastPublishedPostId != null
-          ? NewsShareHelper.buildNewsUrl(_lastPublishedPostId!)
-          : (kIsWeb ? Uri.base.origin : AppConstants.publicWebBaseUrl);
-      final shareText = 'మరిన్ని వార్తల కోసం ఈ లింక్ క్లిక్ చేయండి:\n$link';
-
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [
-            XFile.fromData(
-              pngBytes,
-              mimeType: 'image/png',
-              name: 'poster_${DateTime.now().millisecondsSinceEpoch}.png',
-            ),
-          ],
-          text: shareText,
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('షేర్ చేయడంలో లోపం: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isProcessing = false);
-    }
-  }
-
-  Future<void> _publishToNewsFeed(String district, String mandal) async {
+  Future<void> _previewAndPublish(String district, String mandal) async {
     final auth = context.read<AppAuthProvider>();
     final news = context.read<NewsProvider>();
     final user = auth.userProfile;
 
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('వార్త పబ్లిష్ చేయడానికి ముందుగా లాగిన్ అవ్వండి')),
+        const SnackBar(
+          content: Text('వార్త పబ్లిష్ చేయడానికి ముందుగా లాగిన్ అవ్వండి'),
+        ),
       );
       return;
     }
@@ -242,60 +118,480 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
       return;
     }
 
+    final previewDataUrl = Uri.dataFromBytes(
+      _selectedImageBytes!,
+      mimeType: 'image/jpeg',
+    ).toString();
+    final now = DateTime.now();
+    final brandName = (user.isPosterMaker &&
+            user.customBrandName.trim().isNotEmpty)
+        ? user.customBrandName.trim()
+        : 'నవనిధి లోకల్ న్యూస్';
+    final previewPost = NewsPost(
+      postId: 'preview',
+      headline: _headlineController.text.trim(),
+      subHeading: _subHeadingController.text.trim(),
+      bodyText: _bodyController.text.trim(),
+      imageUrl: previewDataUrl,
+      district: district,
+      mandal: mandal,
+      reporterName: user.name,
+      reporterPhone: user.phone,
+      template: _selectedTemplate.name,
+      brandName: brandName,
+      isPublicFeed: !(user.isPosterMaker),
+      createdAt: now,
+      expireAt: now.add(const Duration(days: AppConstants.newsExpiryDays)),
+    );
+
+    final p = EditorialPalette.of(context);
+    final previewCardKey = GlobalKey();
+    Uint8List? capturedPosterBytes;
+
+    final confirmed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (ctx) => Scaffold(
+          backgroundColor: p.surface,
+          appBar: AppBar(
+            backgroundColor: p.surface,
+            foregroundColor: p.onSurface,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(height: 1, color: p.outlineVariant),
+            ),
+            leading: Padding(
+              padding: const EdgeInsets.all(8),
+              child: InkWell(
+                onTap: () => Navigator.of(ctx).pop(false),
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: p.cardHigh,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.arrow_back, size: 20, color: p.onSurface),
+                ),
+              ),
+            ),
+            centerTitle: true,
+            title: Text(
+              'న్యూస్ ప్రివ్యూ (News Preview)',
+              style: GoogleFonts.notoSansTelugu(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: p.onSurface,
+              ),
+            ),
+            actions: [
+              Container(
+                margin: const EdgeInsets.only(right: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: EditorialColors.pressGold,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'READY',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: RepaintBoundary(
+                  key: previewCardKey,
+                  child: IgnorePointer(child: NewsCard(post: previewPost)),
+                ),
+              ),
+            ),
+          ),
+          bottomNavigationBar: SafeArea(
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              decoration: BoxDecoration(
+                color: p.card,
+                border: Border(top: BorderSide(color: p.outlineVariant)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(ctx).pop(false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: p.onSurface,
+                        side: BorderSide(color: p.outline),
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: Text(
+                        'Edit (మార్చండి)',
+                        style: GoogleFonts.notoSansTelugu(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        if (user.isPosterMaker) {
+                          try {
+                            final boundary = previewCardKey.currentContext
+                                ?.findRenderObject() as RenderRepaintBoundary?;
+                            if (boundary != null) {
+                              final image = await boundary.toImage(
+                                pixelRatio: 3.0,
+                              );
+                              final byteData = await image.toByteData(
+                                format: ui.ImageByteFormat.png,
+                              );
+                              if (byteData != null) {
+                                capturedPosterBytes =
+                                    byteData.buffer.asUint8List();
+                              }
+                            }
+                          } catch (_) {}
+                        }
+                        if (ctx.mounted) Navigator.of(ctx).pop(true);
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: EditorialColors.breakingCrimson,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: Text(
+                        user.isPosterMaker
+                            ? 'Confirm & Download'
+                            : 'Confirm & Publish',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    if (user.isPosterMaker) {
+      final pngBytes = capturedPosterBytes;
+      bool savedToGallery = false;
+      if (pngBytes != null && !kIsWeb) {
+        try {
+          await ScreenSecurity.disableSecureScreen();
+          await Gal.putImageBytes(pngBytes, album: 'Navanidhi News');
+          savedToGallery = true;
+        } catch (_) {
+          savedToGallery = false;
+        } finally {
+          await ScreenSecurity.enableSecureScreen();
+        }
+      }
+
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dlgCtx) => Dialog(
+          backgroundColor: p.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: p.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: EditorialColors.whatsappEmeraldTint,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: EditorialColors.whatsappEmerald,
+                      width: 2,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.download_done_rounded,
+                    size: 36,
+                    color: Color(0xFF14532D),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  savedToGallery
+                      ? 'పోస్టర్ గ్యాలరీలో సేవ్ అయింది!'
+                      : 'పోస్టర్ ఇమేజ్ సిద్ధమైంది!',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.notoSansTelugu(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: p.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  savedToGallery
+                      ? 'Your news poster has been saved to your device gallery.'
+                      : 'Tap Share Poster Image to save or send your poster on WhatsApp.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13.5,
+                    color: p.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                if (pngBytes != null) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.of(dlgCtx).pop();
+                        SharePlus.instance.share(
+                          ShareParams(
+                            files: [
+                              XFile.fromData(
+                                pngBytes,
+                                mimeType: 'image/png',
+                                name: 'navanidhi_poster.png',
+                              ),
+                            ],
+                            text: _headlineController.text.trim(),
+                          ),
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: EditorialColors.whatsappEmerald,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                      ),
+                      icon: const Icon(Icons.share, size: 20),
+                      label: Text(
+                        'Share Poster Image',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: TextButton(
+                    onPressed: () => Navigator.of(dlgCtx).pop(),
+                    style: TextButton.styleFrom(
+                      backgroundColor: p.cardHigh,
+                      foregroundColor: p.onSurface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      'Done',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
     final post = await news.publishNews(
       headline: _headlineController.text,
+      subHeading: _subHeadingController.text,
       bodyText: _bodyController.text,
       imageBytes: _selectedImageBytes!,
       district: district,
       mandal: mandal,
       reporterName: user.name,
       reporterPhone: user.phone,
+      template: _selectedTemplate.name,
+      isPublicFeed: !(user.isPosterMaker),
+      brandName: brandName,
     );
 
     if (!mounted) return;
     if (post != null) {
-      setState(() => _lastPublishedPostId = post.postId);
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          post != null
-              ? 'వార్త పబ్లిక్ ఫీడ్‌లో పబ్లిష్ అయింది (15 రోజులు అందుబాటులో ఉంటుంది)'
-              : (news.errorMessage ?? 'పబ్లిష్ విఫలమైంది'),
+      await showDialog<void>(
+        context: context,
+        builder: (dlgCtx) => Dialog(
+          backgroundColor: p.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: p.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: EditorialColors.whatsappEmeraldTint,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: EditorialColors.whatsappEmerald,
+                      width: 2,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.check_circle,
+                    size: 36,
+                    color: Color(0xFF14532D),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'వార్త పబ్లిష్ అయింది!',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.notoSansTelugu(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: p.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Your Telugu news poster is now live on the public feed.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13.5,
+                    color: p.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.of(dlgCtx).pop();
+                      NewsShareHelper.shareNewsLink(
+                        context,
+                        post,
+                        template: _selectedTemplate,
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: EditorialColors.whatsappEmerald,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                    ),
+                    icon: const Icon(Icons.share, size: 20),
+                    label: Text(
+                      'Share WhatsApp',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: TextButton(
+                    onPressed: () => Navigator.of(dlgCtx).pop(),
+                    style: TextButton.styleFrom(
+                      backgroundColor: p.cardHigh,
+                      foregroundColor: p.onSurface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: Text(
+                      'Done',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-      ),
-    );
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(news.errorMessage ?? 'పబ్లిష్ విఫలమైంది'),
+        ),
+      );
+    }
   }
 
   void _resetEditor() {
     setState(() {
       _selectedImageBytes = null;
-      _lastPickedPath = null;
-      _lastPublishedPostId = null;
       _headlineController.clear();
+      _subHeadingController.clear();
       _bodyController.clear();
       _selectedFont = AppConstants.teluguFonts.first;
-      _isBreakingTemplate = true;
+      _selectedTemplate = PosterTemplate.paperCut;
     });
   }
 
-  Widget _topPill(String label, VoidCallback onTap, {bool highlight = false}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: highlight ? const Color(0xFFFACC15) : const Color(0xFF233044),
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: highlight ? Colors.black87 : Colors.white,
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
-          ),
+  Widget _fieldLabel(EditorialPalette p, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text(
+        text,
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: p.onSurfaceVariant,
         ),
       ),
     );
@@ -303,6 +599,7 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = EditorialPalette.of(context);
     final user = context.watch<AppAuthProvider>().userProfile;
     final newsProvider = context.watch<NewsProvider>();
     final locationProvider = context.watch<LocationProvider>();
@@ -334,413 +631,445 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
     );
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0E1726),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Top Pill Toolbar (Photo, Crop, Font, Share / Download)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _topPill('Photo', _pickPhoto),
-                    const SizedBox(width: 8),
-                    _topPill('Crop', _cropPhoto),
-                    const SizedBox(width: 8),
-                    _topPill('Font', _showFontPicker),
-                    const SizedBox(width: 8),
-                    _topPill(
-                      'Share / Download',
-                      _sharePoster,
-                      highlight: true,
-                    ),
-                  ],
-                ),
+      backgroundColor: p.surface,
+      appBar: AppBar(
+        backgroundColor: p.surface,
+        foregroundColor: p.onSurface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: p.outlineVariant),
+        ),
+        title: Row(
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: const BoxDecoration(
+                color: EditorialColors.breakingCrimson,
+                shape: BoxShape.circle,
               ),
-              const SizedBox(height: 14),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Poster Studio',
+              style: GoogleFonts.outfit(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: p.onSurface,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Font',
+            icon: Icon(Icons.font_download_outlined, color: p.onSurface),
+            onPressed: _showFontPicker,
+          ),
+          IconButton(
+            tooltip: 'Reset',
+            icon: Icon(Icons.refresh, color: p.onSurface),
+            onPressed: _resetEditor,
+          ),
+          Container(
+            margin: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: p.card,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: p.outlineVariant),
+            ),
+            child: Text(
+              user?.isPosterMaker == true
+                  ? (user!.customBrandName.isNotEmpty
+                      ? user.customBrandName
+                      : 'Poster Maker')
+                  : '$activeMandal రిపోర్టర్',
+              style: GoogleFonts.notoSansTelugu(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: p.accentGoldText,
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (user?.isPosterMaker == true)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.card,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: EditorialColors.pressGold.withValues(alpha: 0.6),
+                      ),
+                    ),
+                    child: Text(
+                      'Poster Maker (${user!.customBrandName.isNotEmpty ? user.customBrandName : "Custom Brand"}) • పబ్లిక్ ఫీడ్‌లో పబ్లిష్ కాదు — పోస్టర్ ఇమేజ్ డౌన్‌లోడ్ & షేర్ మాత్రమే.',
+                      style: GoogleFonts.notoSansTelugu(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: p.accentGoldText,
+                      ),
+                    ),
+                  ),
+                Text(
+                  'SELECT TEMPLATE',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.7,
+                    color: p.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: PosterTemplate.values.map((tpl) {
+                      final selected = _selectedTemplate == tpl;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(tpl.label),
+                          selected: selected,
+                          showCheckmark: false,
+                          selectedColor: EditorialColors.pressGold,
+                          backgroundColor: p.card,
+                          side: BorderSide(
+                            color: selected
+                                ? EditorialColors.pressGold
+                                : p.outlineVariant,
+                          ),
+                          labelStyle: GoogleFonts.plusJakartaSans(
+                            color: selected ? Colors.white : p.onSurface,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                          onSelected: (_) =>
+                              setState(() => _selectedTemplate = tpl),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const SizedBox(height: 12),
 
-              // Poster Canvas with Graphic Frame + White News Card + Blue Profile Pill
-              RepaintBoundary(
-                key: _posterKey,
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color(0xFF1E3A8A),
-                        Color(0xFFDC2626),
-                        Color(0xFFF59E0B),
+                // Live Poster Preview at the TOP for instant visual feedback
+                _fieldLabel(
+                  p,
+                  'Live Preview (${_selectedTemplate.label})',
+                ),
+                RepaintBoundary(
+                  key: _posterKey,
+                  child: NewsPosterCard(
+                    headline: _headlineController.text,
+                    subHeading: _subHeadingController.text,
+                    bodyText: _bodyController.text,
+                    imageBytes: _selectedImageBytes,
+                    district: activeDistrict,
+                    mandal: activeMandal,
+                    reporterName: user?.name ?? 'Reporter Name',
+                    reporterDesignation: user?.designation ?? 'News Reporter',
+                    reporterPhone: user?.phone ?? '',
+                    reporterPhotoUrl: user?.photoUrl,
+                    template: _selectedTemplate,
+                    brandName: (user?.isPosterMaker == true &&
+                            user!.customBrandName.trim().isNotEmpty)
+                        ? user.customBrandName.trim()
+                        : 'నవనిధి లోకల్ న్యూస్',
+                    headlineStyle: headlineStyle,
+                    bodyStyle: bodyStyle,
+                    onTapEmptyPhoto: _pickPhoto,
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Compact Photo Picker Bar (saves space for live preview)
+                InkWell(
+                  onTap: _pickPhoto,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.card,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: _selectedImageBytes != null
+                            ? EditorialColors.whatsappEmerald
+                            : p.outlineVariant,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: SizedBox(
+                            width: 52,
+                            height: 36,
+                            child: _selectedImageBytes != null
+                                ? Image.memory(
+                                    _selectedImageBytes!,
+                                    fit: BoxFit.cover,
+                                  )
+                                : Container(
+                                    color: p.cardHigh,
+                                    child: Icon(
+                                      Icons.add_photo_alternate_outlined,
+                                      size: 20,
+                                      color: p.accentGoldText,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            _selectedImageBytes != null
+                                ? 'ఫోటో ఎంచుకోబడింది ✓'
+                                : 'వార్త ఫోటో ఎంచుకోండి',
+                            style: GoogleFonts.notoSansTelugu(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: p.onSurface,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.cardHigh,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: p.outlineVariant),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.add_a_photo_outlined,
+                                size: 14,
+                                color: p.accentGoldText,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                _selectedImageBytes != null
+                                    ? 'Change'
+                                    : 'Pick Photo',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: p.onSurface,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Studio Input Form Card
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: p.card,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: p.outlineVariant),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Inner Rounded White News Card
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.25),
-                              blurRadius: 8,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Red Header Banner
-                            Container(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              color: const Color(0xFFD32F2F),
-                              alignment: Alignment.center,
-                              child: Text(
-                                _isBreakingTemplate
-                                    ? 'BREAKING NEWS'
-                                    : 'LATEST NEWS',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 16,
-                                  letterSpacing: 1.2,
-                                ),
-                              ),
-                            ),
-                            // News Photo
-                            Padding(
-                              padding: const EdgeInsets.all(6),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: AspectRatio(
-                                  aspectRatio: 16 / 9,
-                                  child: _selectedImageBytes != null
-                                      ? Image.memory(
-                                          _selectedImageBytes!,
-                                          fit: BoxFit.cover,
-                                        )
-                                      : InkWell(
-                                          onTap: _pickPhoto,
-                                          child: Container(
-                                            color: Colors.grey.shade200,
-                                            alignment: Alignment.center,
-                                            child: const Column(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.center,
-                                              children: [
-                                                Icon(
-                                                  Icons.add_photo_alternate,
-                                                  size: 36,
-                                                  color: Colors.black45,
-                                                ),
-                                                SizedBox(height: 4),
-                                                Text(
-                                                  'ఫోటో ఎంచుకోండి (Tap Photo)',
-                                                  style: TextStyle(
-                                                    color: Colors.black54,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _fieldLabel(p, 'District (జిల్లా)'),
+                                DropdownButtonFormField<String>(
+                                  initialValue: activeDistrict,
+                                  isExpanded: true,
+                                  decoration: EditorialTheme.inputDecoration(
+                                    context: context,
+                                  ),
+                                  style: GoogleFonts.notoSansTelugu(
+                                    fontSize: 13.5,
+                                    color: p.onSurface,
+                                  ),
+                                  items: districts
+                                      .map(
+                                        (d) => DropdownMenuItem(
+                                          value: d,
+                                          child: Text(
+                                            d,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
+                                      )
+                                      .toList(),
+                                  onChanged: (val) {
+                                    if (val != null) {
+                                      setState(() {
+                                        _selectedDistrict = val;
+                                        _selectedMandal = null;
+                                      });
+                                    }
+                                  },
                                 ),
-                              ),
+                              ],
                             ),
-                            // Blue Headline Strip
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              color: const Color(0xFF0B63B6),
-                              alignment: Alignment.center,
-                              child: Text(
-                                _headlineController.text.isEmpty
-                                    ? 'హెడ్‌లైన్ ఇక్కడ కనిపిస్తుంది'
-                                    : _headlineController.text,
-                                textAlign: TextAlign.center,
-                                style: headlineStyle,
-                              ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _fieldLabel(p, 'Mandal (మండలం)'),
+                                DropdownButtonFormField<String>(
+                                  initialValue: activeMandal,
+                                  isExpanded: true,
+                                  decoration: EditorialTheme.inputDecoration(
+                                    context: context,
+                                  ),
+                                  style: GoogleFonts.notoSansTelugu(
+                                    fontSize: 13.5,
+                                    color: p.onSurface,
+                                  ),
+                                  items: mandals
+                                      .map(
+                                        (m) => DropdownMenuItem(
+                                          value: m,
+                                          child: Text(
+                                            m,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (val) {
+                                    if (val != null) {
+                                      setState(() => _selectedMandal = val);
+                                    }
+                                  },
+                                ),
+                              ],
                             ),
-                            // White Body Text Area
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
-                              child: Text(
-                                _bodyController.text.isEmpty
-                                    ? 'వార్త వివరాలు ఇక్కడ కనిపిస్తాయి...'
-                                    : _bodyController.text,
-                                textAlign: TextAlign.center,
-                                style: bodyStyle,
-                              ),
-                            ),
-                          ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      _fieldLabel(p, 'Headline (వార్త శీర్షిక)'),
+                      TextField(
+                        controller: _headlineController,
+                        maxLines: 2,
+                        onChanged: (_) => setState(() {}),
+                        style: GoogleFonts.notoSansTelugu(
+                          fontSize: 14,
+                          color: p.onSurface,
+                        ),
+                        decoration: EditorialTheme.inputDecoration(
+                          context: context,
+                          hintText: 'ముఖ్య వార్త హెడ్‌లైన్ రాయండి...',
                         ),
                       ),
-                      const SizedBox(height: 10),
-
-                      // Blue Capsule Auto Profile Footer
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
+                      const SizedBox(height: 12),
+                      _fieldLabel(p, 'Sub-Heading'),
+                      TextField(
+                        controller: _subHeadingController,
+                        maxLines: 2,
+                        onChanged: (_) => setState(() {}),
+                        style: GoogleFonts.notoSansTelugu(
+                          fontSize: 14,
+                          color: p.onSurface,
                         ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(36),
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF0369A1), Color(0xFF38BDF8)],
+                        decoration: EditorialTheme.inputDecoration(
+                          context: context,
+                          hintText: 'సబ్ హెడ్డింగ్ (Optional)...',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _fieldLabel(p, 'Body Summary (వార్త వివరాలు)'),
+                      TextField(
+                        controller: _bodyController,
+                        maxLines: 4,
+                        onChanged: (_) => setState(() {}),
+                        style: GoogleFonts.notoSansTelugu(
+                          fontSize: 14,
+                          color: p.onSurface,
+                        ),
+                        decoration: EditorialTheme.inputDecoration(
+                          context: context,
+                          hintText: 'పూర్తి వార్త వివరాలు రాయండి...',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        height: 48,
+                        child: ElevatedButton.icon(
+                          onPressed: newsProvider.isPublishing
+                              ? null
+                              : () => _previewAndPublish(
+                                    activeDistrict,
+                                    activeMandal,
+                                  ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: EditorialColors.breakingCrimson,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.25),
-                              blurRadius: 6,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 22,
-                              backgroundColor: Colors.white.withValues(alpha: 0.25),
-                              backgroundImage: (user != null &&
-                                      user.photoUrl.isNotEmpty)
-                                  ? NetworkImage(user.photoUrl)
-                                  : null,
-                              child: (user == null || user.photoUrl.isEmpty)
-                                  ? const Icon(
-                                      Icons.person,
-                                      color: Colors.white,
-                                      size: 26,
-                                    )
-                                  : null,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    user?.name.isNotEmpty == true
-                                        ? user!.name
-                                        : 'Reporter Name',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                    ),
+                          icon: newsProvider.isPublishing
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
                                   ),
-                                  Text(
-                                    user?.designation.isNotEmpty == true
-                                        ? user!.designation
-                                        : 'News Reporter',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11.5,
-                                    ),
-                                  ),
-                                  if (user?.phone.isNotEmpty == true)
-                                    Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.phone,
-                                          size: 12,
-                                          color: Colors.white,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          user!.phone,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                ],
-                              ),
+                                )
+                              : const Icon(Icons.visibility_outlined, size: 20),
+                          label: Text(
+                            newsProvider.isPublishing
+                                ? 'Publishing...'
+                                : 'Preview & Publish',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // Reset (Red), Share (Green), Download (Blue) Action Row
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: _resetEditor,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF4D4F),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: const Text(
-                        'Reset',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: _isProcessing ? null : _sharePoster,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF4ADE80),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: const Text(
-                        'Share',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: _isProcessing ? null : _downloadPoster,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0EA5E9),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: const Text(
-                        'Download',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 16),
-
-              // News Text & Mandal Inputs (Dark Theme)
-              Theme(
-                data: ThemeData.dark(),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: activeDistrict,
-                            decoration: const InputDecoration(
-                              labelText: 'District',
-                              border: OutlineInputBorder(),
-                            ),
-                            items: districts
-                                .map(
-                                  (d) => DropdownMenuItem(
-                                    value: d,
-                                    child: Text(d),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (val) {
-                              if (val != null) {
-                                setState(() {
-                                  _selectedDistrict = val;
-                                  _selectedMandal = null;
-                                });
-                              }
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            key: ValueKey('poster-mandal-$activeDistrict'),
-                            initialValue: activeMandal,
-                            decoration: const InputDecoration(
-                              labelText: 'Mandal',
-                              border: OutlineInputBorder(),
-                            ),
-                            items: mandals
-                                .map(
-                                  (m) => DropdownMenuItem(
-                                    value: m,
-                                    child: Text(m),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (val) {
-                              if (val != null) {
-                                setState(() => _selectedMandal = val);
-                              }
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _headlineController,
-                      maxLines: 2,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'వార్త హెడ్‌లైన్ (Headline)',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _bodyController,
-                      maxLines: 3,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'వార్త వివరాలు (Body Text)',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton.icon(
-                      onPressed: newsProvider.isPublishing
-                          ? null
-                          : () => _publishToNewsFeed(
-                              activeDistrict,
-                              activeMandal,
-                            ),
-                      icon: const Icon(Icons.send),
-                      label: const Text('Publish to Public News Feed'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red.shade700,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -2,14 +2,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/utils/feed_builder.dart';
 import '../../core/utils/screen_security.dart';
 import '../../models/ad_model.dart';
 import '../../models/news_post.dart';
 import '../../providers/ads_provider.dart';
 import '../../providers/location_provider.dart';
 import '../../providers/news_provider.dart';
-import '../../widgets/ad_banner_card.dart';
+import '../../providers/theme_provider.dart';
 import '../../widgets/news_card.dart';
+import '../../widgets/smart_network_image.dart';
 import 'shared_news_view_screen.dart';
 
 class NewsFeedScreen extends StatefulWidget {
@@ -20,6 +22,9 @@ class NewsFeedScreen extends StatefulWidget {
 }
 
 class _NewsFeedScreenState extends State<NewsFeedScreen> {
+  bool _isSwipeMode = true;
+  final Set<String> _viewedPostIds = {};
+
   @override
   void initState() {
     super.initState();
@@ -27,20 +32,22 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
     ScreenSecurity.enableSecureScreen();
   }
 
-  List<Object> _buildFeedItems(List<NewsPost> posts, List<AdModel> ads) {
-    final items = <Object>[];
-    if (posts.isEmpty) return items;
+  void _trackVisibleItem(dynamic item, NewsProvider newsProvider) {
+    if (item is NewsPost && _viewedPostIds.add(item.postId)) {
+      newsProvider.recordView(item.postId);
+    }
+  }
 
-    var adIndex = 0;
-    for (var i = 0; i < posts.length; i++) {
-      items.add(posts[i]);
-      final isInterval = (i + 1) % AppConstants.adInsertInterval == 0;
-      if (isInterval && ads.isNotEmpty) {
-        items.add(ads[adIndex % ads.length]);
-        adIndex++;
+  void _precacheUpcoming(List<dynamic> items, int currentIndex) {
+    for (var i = currentIndex + 1; i <= currentIndex + 2 && i < items.length; i++) {
+      final next = items[i];
+      if (next is NewsPost && next.imageUrl.startsWith('http')) {
+        final provider = smartImageProvider(next.imageUrl);
+        if (provider != null) {
+          precacheImage(provider, context);
+        }
       }
     }
-    return items;
   }
 
   @override
@@ -50,7 +57,10 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
     final locationProvider = context.watch<LocationProvider>();
 
     final filterOptions = [AppConstants.allMandals, ...locationProvider.mandals];
-    final feedItems = _buildFeedItems(newsProvider.posts, adsProvider.feedAds);
+    final feedItems = buildNewsAndAdsFeed(
+      newsProvider.posts,
+      adsProvider.feedAds,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -60,6 +70,28 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
         ),
         backgroundColor: Colors.red.shade700,
         foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            tooltip: 'Toggle Light / Dark Mode',
+            icon: Icon(
+              Theme.of(context).brightness == Brightness.dark
+                  ? Icons.light_mode
+                  : Icons.dark_mode,
+            ),
+            onPressed: () {
+              context.read<ThemeProvider>().toggleLightDark(context);
+            },
+          ),
+          IconButton(
+            tooltip: _isSwipeMode ? 'List View' : 'Swipe View (Way2News)',
+            icon: Icon(
+              _isSwipeMode ? Icons.view_list_rounded : Icons.swipe_vertical_rounded,
+            ),
+            onPressed: () {
+              setState(() => _isSwipeMode = !_isSwipeMode);
+            },
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -134,28 +166,136 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
                                   ),
                                 ],
                               )
-                            : ListView.builder(
-                                padding: const EdgeInsets.only(bottom: 16),
-                                itemCount: feedItems.length,
-                                itemBuilder: (context, index) {
-                                  final item = feedItems[index];
-                                  if (item is NewsPost) {
-                                    return NewsCard(
-                                      post: item,
-                                      onOpenSharedView: () {
-                                        Navigator.of(context).push(
-                                          MaterialPageRoute<void>(
-                                            builder: (_) =>
-                                                SharedNewsViewScreen(
-                                              highlightedPostId: item.postId,
+                            : _isSwipeMode
+                                ? PageView.builder(
+                                    scrollDirection: Axis.vertical,
+                                    itemCount: feedItems.length +
+                                        (newsProvider.isLoadingMore ? 1 : 0),
+                                    onPageChanged: (index) {
+                                      if (index < feedItems.length) {
+                                        _trackVisibleItem(
+                                          feedItems[index],
+                                          newsProvider,
+                                        );
+                                        _precacheUpcoming(feedItems, index);
+                                      }
+                                      if (index >= feedItems.length - 2 &&
+                                          newsProvider.hasMore &&
+                                          !newsProvider.isLoadingMore) {
+                                        newsProvider.loadMoreNews();
+                                      }
+                                    },
+                                    itemBuilder: (context, index) {
+                                      if (index >= feedItems.length) {
+                                        return const Center(
+                                          child: CircularProgressIndicator(),
+                                        );
+                                      }
+                                      final item = feedItems[index];
+                                      return Column(
+                                        children: [
+                                          Expanded(
+                                            child: SingleChildScrollView(
+                                              physics:
+                                                  const ClampingScrollPhysics(),
+                                              padding: const EdgeInsets.only(
+                                                top: 4,
+                                                bottom: 8,
+                                              ),
+                                              child: RepaintBoundary(
+                                                child: item is NewsPost
+                                                    ? NewsCard(
+                                                        post: item,
+                                                        onOpenSharedView: () {
+                                                          Navigator.of(context)
+                                                              .push(
+                                                            MaterialPageRoute<
+                                                                void>(
+                                                              builder: (_) =>
+                                                                  SharedNewsViewScreen(
+                                                                highlightedPostId:
+                                                                    item.postId,
+                                                              ),
+                                                            ),
+                                                          );
+                                                        },
+                                                      )
+                                                    : Center(
+                                                        child:
+                                                            buildAdWidgetForFeed(
+                                                          item as AdModel,
+                                                        ),
+                                                      ),
+                                              ),
                                             ),
                                           ),
-                                        );
-                                      },
-                                    );
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 6,
+                                            ),
+                                            child: Text(
+                                              'పైకి స్వైప్ చేయండి • ${index + 1}/${feedItems.length}',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: Colors.grey.shade600,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  )
+                                : NotificationListener<ScrollNotification>(
+                                onNotification: (notification) {
+                                  if (notification.metrics.pixels >=
+                                          notification.metrics.maxScrollExtent -
+                                              350 &&
+                                      newsProvider.hasMore &&
+                                      !newsProvider.isLoadingMore) {
+                                    newsProvider.loadMoreNews();
                                   }
-                                  return AdBannerCard(ad: item as AdModel);
+                                  return false;
                                 },
+                                child: ListView.builder(
+                                  physics: const BouncingScrollPhysics(
+                                    parent: AlwaysScrollableScrollPhysics(),
+                                  ),
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  itemCount: feedItems.length +
+                                      (newsProvider.isLoadingMore ? 1 : 0),
+                                  itemBuilder: (context, index) {
+                                    if (index >= feedItems.length) {
+                                      return const Padding(
+                                        padding: EdgeInsets.all(16),
+                                        child: Center(
+                                          child: CircularProgressIndicator(),
+                                        ),
+                                      );
+                                    }
+                                    final item = feedItems[index];
+                                    return RepaintBoundary(
+                                      child: item is NewsPost
+                                          ? NewsCard(
+                                              post: item,
+                                              onOpenSharedView: () {
+                                                Navigator.of(context).push(
+                                                  MaterialPageRoute<void>(
+                                                    builder: (_) =>
+                                                        SharedNewsViewScreen(
+                                                      highlightedPostId:
+                                                          item.postId,
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            )
+                                          : buildAdWidgetForFeed(
+                                              item as AdModel,
+                                            ),
+                                    );
+                                  },
+                                ),
                               ),
                       ),
           ),

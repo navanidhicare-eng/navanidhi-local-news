@@ -1,6 +1,7 @@
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -42,7 +43,7 @@ ImageProvider? smartImageProvider(String url) {
     }
     return null;
   }
-  return NetworkImage(url);
+  return CachedNetworkImageProvider(url);
 }
 
 /// Renders either a cached in-memory image for `data:` URIs (needed on
@@ -92,12 +93,20 @@ class SmartNetworkImage extends StatelessWidget {
       );
     }
 
-    return Image.network(
-      imageUrl,
+    return CachedNetworkImage(
+      imageUrl: imageUrl,
       fit: fit,
       width: width,
       height: height,
-      errorBuilder: (_, _, _) => _defaultFallback(),
+      memCacheWidth: 900,
+      fadeInDuration: const Duration(milliseconds: 120),
+      fadeOutDuration: const Duration(milliseconds: 100),
+      placeholder: (_, _) => Container(
+        width: width,
+        height: height,
+        color: Colors.grey.shade200,
+      ),
+      errorWidget: (_, _, _) => _defaultFallback(),
     );
   }
 }

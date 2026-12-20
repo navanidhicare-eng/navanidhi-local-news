@@ -14,8 +14,7 @@ class NewsShareHelper {
   NewsShareHelper._();
 
   static String buildNewsUrl(String postId) {
-    final base = kIsWeb ? Uri.base.origin : AppConstants.publicWebBaseUrl;
-    return '$base/#/news/$postId';
+    return '${AppConstants.publicWebBaseUrl}/news/$postId';
   }
 
   static Future<Uint8List?> _loadImageBytes(String imageUrl) async {
@@ -39,8 +38,14 @@ class NewsShareHelper {
   /// the "మరిన్ని వార్తల కోసం ఈ లింక్ క్లిక్ చేయండి" link.
   static Future<void> shareNewsLink(
     BuildContext context,
-    NewsPost post,
-  ) async {
+    NewsPost post, {
+    PosterTemplate? template,
+  }) async {
+    final resolvedTemplate = template ??
+        PosterTemplate.values.firstWhere(
+          (t) => t.name == post.template,
+          orElse: () => PosterTemplate.paperCut,
+        );
     final url = buildNewsUrl(post.postId);
     final shareText = 'మరిన్ని వార్తల కోసం ఈ లింక్ క్లిక్ చేయండి:\n$url';
 
@@ -48,7 +53,12 @@ class NewsShareHelper {
     Uint8List? posterPng;
 
     if (context.mounted) {
-      posterPng = await _renderPosterPng(context, post, imageBytes);
+      posterPng = await _renderPosterPng(
+        context,
+        post,
+        imageBytes,
+        resolvedTemplate,
+      );
     }
 
     if (posterPng != null && posterPng.isNotEmpty) {
@@ -80,6 +90,7 @@ class NewsShareHelper {
     BuildContext context,
     NewsPost post,
     Uint8List? imageBytes,
+    PosterTemplate template,
   ) async {
     final overlay = Overlay.maybeOf(context);
     if (overlay == null) return null;
@@ -104,10 +115,14 @@ class NewsShareHelper {
               key: boundaryKey,
               child: NewsPosterCard(
                 headline: post.headline,
+                subHeading: post.subHeading,
                 bodyText: post.bodyText,
                 imageBytes: imageBytes,
+                district: post.district,
+                mandal: post.mandal,
                 reporterName: post.reporterName,
                 reporterPhone: post.reporterPhone,
+                template: template,
               ),
             ),
           ),

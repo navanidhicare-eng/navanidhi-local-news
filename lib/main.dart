@@ -1,11 +1,17 @@
+import 'package:flutter/foundation.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import 'core/constants/app_constants.dart';
+import 'core/theme/editorial_theme.dart';
 import 'core/utils/screen_security.dart';
 import 'providers/ads_provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/location_provider.dart';
 import 'providers/news_provider.dart';
+import 'providers/theme_provider.dart';
 import 'screens/home/news_feed_screen.dart';
 import 'screens/home/shared_news_view_screen.dart';
 import 'screens/poster/poster_editor_screen.dart';
@@ -45,14 +51,17 @@ class TeluguNewsApp extends StatelessWidget {
           create: (_) =>
               LocationProvider(isDemoMode: isDemoMode, neonApi: neonApi),
         ),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
       ],
-      child: MaterialApp(
-        title: 'నవనిధి లోకల్ న్యూస్',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: Colors.red.shade700),
-          useMaterial3: true,
-        ),
+      child: Builder(
+        builder: (context) {
+          final themeMode = context.watch<ThemeProvider>().themeMode;
+          return MaterialApp(
+            title: 'నవనిధి లోకల్ న్యూస్',
+            debugShowCheckedModeBanner: false,
+            theme: EditorialTheme.lightTheme,
+            darkTheme: EditorialTheme.darkTheme,
+            themeMode: themeMode,
         onGenerateRoute: (settings) {
           final name = settings.name ?? '';
           if (name.startsWith('/news/')) {
@@ -68,6 +77,8 @@ class TeluguNewsApp extends StatelessWidget {
           );
         },
         initialRoute: '/',
+          );
+        },
       ),
     );
   }
@@ -80,11 +91,295 @@ class _AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isAuthenticated = context.watch<AppAuthProvider>().isAuthenticated;
-    if (!isAuthenticated) {
+    final auth = context.watch<AppAuthProvider>();
+    if (!auth.isAuthenticated) {
       return const LoginScreen();
     }
+    final user = auth.userProfile;
+    if (!isDemoMode && user != null && !user.isApproved) {
+      return _ApprovalGateScreen(
+        isRejected: user.approvalStatus == 'rejected',
+        isLoading: auth.isLoading,
+        hasLivePhoto: user.photoUrl.isNotEmpty,
+        hasAadhar: user.aadharFrontUrl.isNotEmpty && user.aadharBackUrl.isNotEmpty,
+        hasPayment: user.paymentProofUrl.isNotEmpty,
+        onRefresh: auth.refreshProfile,
+        onSignOut: auth.signOut,
+      );
+    }
     return MainShell(isDemoMode: isDemoMode);
+  }
+}
+
+class _ApprovalGateScreen extends StatelessWidget {
+  final bool isRejected;
+  final bool isLoading;
+  final bool hasLivePhoto;
+  final bool hasAadhar;
+  final bool hasPayment;
+  final VoidCallback onRefresh;
+  final VoidCallback onSignOut;
+
+  const _ApprovalGateScreen({
+    required this.isRejected,
+    required this.isLoading,
+    required this.hasLivePhoto,
+    required this.hasAadhar,
+    required this.hasPayment,
+    required this.onRefresh,
+    required this.onSignOut,
+  });
+
+  Widget _checkRow(
+    EditorialPalette p,
+    String title,
+    bool done,
+    String pendingText,
+  ) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          title,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: p.onSurface,
+          ),
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              done ? Icons.check_circle : Icons.pending,
+              size: 16,
+              color: done
+                  ? EditorialColors.whatsappEmerald
+                  : EditorialColors.pressGold,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              done ? pendingText : 'Missing',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: done
+                    ? EditorialColors.whatsappEmerald
+                    : EditorialColors.pressGold,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = EditorialPalette.of(context);
+
+    return Scaffold(
+      backgroundColor: p.surface,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isRejected
+                              ? EditorialColors.breakingCrimson
+                              : EditorialColors.pressGold,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          isRejected ? 'Rejected' : 'Pending Review',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: onSignOut,
+                        borderRadius: BorderRadius.circular(22),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: p.card,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: p.outlineVariant),
+                          ),
+                          child: Icon(
+                            Icons.logout,
+                            size: 20,
+                            color: p.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: p.card,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: isRejected
+                            ? EditorialColors.breakingCrimson
+                            : p.outlineVariant,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: isRejected
+                                ? EditorialColors.breakingCrimsonTint
+                                : EditorialColors.pressGoldTint,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: isRejected
+                                  ? EditorialColors.breakingCrimson
+                                  : EditorialColors.pressGold,
+                              width: 2,
+                            ),
+                          ),
+                          child: Icon(
+                            isRejected ? Icons.gpp_bad : Icons.hourglass_top,
+                            size: 32,
+                            color: isRejected
+                                ? EditorialColors.onBreakingCrimsonTint
+                                : EditorialColors.onPressGoldTint,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          isRejected
+                              ? 'మీ అకౌంట్ అప్రూవ్ కాలేదు'
+                              : 'అడ్మిన్ అప్రూవల్ కోసం వేచి ఉంది',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.notoSansTelugu(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: p.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          isRejected
+                              ? 'మీ KYC వివరాలు లేదా పేమెంట్ సరిపోలలేదు. దయచేసి అడ్మిన్ డెస్క్‌ను సంప్రదించండి.'
+                              : 'Our editorial desk is verifying your KYC documents and payment.',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13.5,
+                            color: p.onSurfaceVariant,
+                            height: 1.45,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        if (!isRejected) ...[
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: p.cardHigh,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: p.outlineVariant),
+                            ),
+                            child: Column(
+                              children: [
+                                _checkRow(
+                                  p,
+                                  '1. Live Photo',
+                                  hasLivePhoto,
+                                  'Uploaded',
+                                ),
+                                Divider(height: 18, color: p.outlineVariant),
+                                _checkRow(
+                                  p,
+                                  '2. Aadhaar KYC',
+                                  hasAadhar,
+                                  'Uploaded',
+                                ),
+                                Divider(height: 18, color: p.outlineVariant),
+                                _checkRow(
+                                  p,
+                                  '3. Payment Proof',
+                                  hasPayment,
+                                  'Under Review',
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                        ],
+                        SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: ElevatedButton.icon(
+                            onPressed: isLoading ? null : onRefresh,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: isRejected
+                                  ? EditorialColors.breakingCrimson
+                                  : EditorialColors.pressGold,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            icon: isLoading
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.refresh, size: 20),
+                            label: Text(
+                              'Refresh Status',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    'NAVANIDHI PRESSROOM • KYC GATE',
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 11.5,
+                      color: p.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -106,6 +401,51 @@ class _MainShellState extends State<MainShell> {
     // Admin lands on Menu tab (Manage Ads & Locations); Reporter lands on Poster tab.
     final isAdmin = context.read<AppAuthProvider>().isAdmin;
     _currentIndex = isAdmin ? 4 : 1;
+    if (!kIsWeb && !widget.isDemoMode) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkForOtaUpdate());
+    }
+  }
+
+  Future<void> _checkForOtaUpdate() async {
+    try {
+      final api = context.read<LocationProvider>().neonApi;
+      if (api == null) return;
+      final latest = await api.fetchLatestAppVersion();
+      if (!mounted ||
+          latest.apkUrl.isEmpty ||
+          latest.buildNumber <= AppConstants.currentAppBuildNumber) {
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: !latest.forceUpdate,
+        builder: (ctx) => AlertDialog(
+          title: const Text('కొత్త అప్‌డేట్ అందుబాటులో ఉంది!'),
+          content: Text(
+            'నవనిధి లోకల్ న్యూస్ వెర్షన్ ${latest.version} (Build ${latest.buildNumber}) సిద్ధంగా ఉంది. కొత్త ఫీచర్ల కోసం ఇప్పుడే అప్‌డేట్ చేయండి.',
+          ),
+          actions: [
+            if (!latest.forceUpdate)
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('తర్వాత'),
+              ),
+            ElevatedButton(
+              onPressed: () {
+                launchUrl(
+                  Uri.parse(latest.apkUrl),
+                  mode: LaunchMode.externalApplication,
+                );
+                if (!latest.forceUpdate) Navigator.of(ctx).pop();
+              },
+              child: const Text('Update Now'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      // Non-fatal: ignore if offline
+    }
   }
 
   static const List<Widget> _screens = [
@@ -123,62 +463,129 @@ class _MainShellState extends State<MainShell> {
         index: _currentIndex,
         children: _screens,
       ),
-      bottomNavigationBar: NavigationBarTheme(
-        data: NavigationBarThemeData(
-          backgroundColor: const Color(0xFF0B1220),
-          indicatorColor: Colors.white.withValues(alpha: 0.12),
-          labelTextStyle: WidgetStateProperty.resolveWith((states) {
-            final selected = states.contains(WidgetState.selected);
-            return TextStyle(
-              color: selected ? Colors.white : Colors.white60,
-              fontSize: 11,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-            );
-          }),
-          iconTheme: WidgetStateProperty.resolveWith((states) {
-            final selected = states.contains(WidgetState.selected);
-            return IconThemeData(
-              color: selected ? Colors.white : Colors.white60,
-            );
-          }),
+      bottomNavigationBar: _EditorialBottomNav(
+        currentIndex: _currentIndex,
+        onTap: (index) {
+          setState(() => _currentIndex = index);
+          if (index == 0) {
+            ScreenSecurity.enableSecureScreen();
+          } else if (index == 1) {
+            ScreenSecurity.disableSecureScreen();
+          }
+        },
+      ),
+    );
+  }
+}
+
+class _EditorialBottomNav extends StatelessWidget {
+  final int currentIndex;
+  final ValueChanged<int> onTap;
+
+  const _EditorialBottomNav({
+    required this.currentIndex,
+    required this.onTap,
+  });
+
+  static const _items = <({
+    String label,
+    IconData icon,
+    IconData activeIcon,
+  })>[
+    (
+      label: 'Home',
+      icon: Icons.newspaper_outlined,
+      activeIcon: Icons.newspaper_rounded,
+    ),
+    (
+      label: 'Poster',
+      icon: Icons.add_photo_alternate_outlined,
+      activeIcon: Icons.add_photo_alternate_rounded,
+    ),
+    (
+      label: 'Video',
+      icon: Icons.smart_display_outlined,
+      activeIcon: Icons.smart_display_rounded,
+    ),
+    (
+      label: 'Profile',
+      icon: Icons.badge_outlined,
+      activeIcon: Icons.badge_rounded,
+    ),
+    (
+      label: 'Menu',
+      icon: Icons.grid_view_outlined,
+      activeIcon: Icons.grid_view_rounded,
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = EditorialPalette.of(context);
+    final activeColor = p.isDark
+        ? EditorialColors.pressGoldTint
+        : EditorialColors.breakingCrimson;
+    final activeBg = p.isDark
+        ? EditorialColors.darkCard
+        : EditorialColors.breakingCrimsonTint.withValues(alpha: 0.55);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: p.surface,
+        border: Border(
+          top: BorderSide(color: p.outlineVariant, width: 1),
         ),
-        child: NavigationBar(
-          selectedIndex: _currentIndex,
-          onDestinationSelected: (index) {
-            setState(() => _currentIndex = index);
-            if (index == 0) {
-              ScreenSecurity.enableSecureScreen();
-            } else if (index == 1) {
-              ScreenSecurity.disableSecureScreen();
-            }
-          },
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
-              label: 'Home',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.image_outlined),
-              selectedIcon: Icon(Icons.image),
-              label: 'Poster',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.videocam_outlined),
-              selectedIcon: Icon(Icons.videocam),
-              label: 'Video',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: 'Profile',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.menu),
-              selectedIcon: Icon(Icons.menu),
-              label: 'Menu',
-            ),
-          ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: Row(
+            children: List.generate(_items.length, (index) {
+              final item = _items[index];
+              final selected = index == currentIndex;
+              return Expanded(
+                child: InkWell(
+                  onTap: () => onTap(index),
+                  borderRadius: BorderRadius.circular(12),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: selected ? activeBg : Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                      border: selected
+                          ? Border.all(
+                              color: activeColor.withValues(alpha: 0.35),
+                              width: 1,
+                            )
+                          : null,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          selected ? item.activeIcon : item.icon,
+                          size: 22,
+                          color: selected ? activeColor : p.onSurfaceVariant,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          item.label,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11.5,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                            color: selected ? activeColor : p.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
         ),
       ),
     );
@@ -190,17 +597,23 @@ class _VideoPlaceholderScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = EditorialPalette.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xFF0E1726),
+      backgroundColor: p.surface,
       appBar: AppBar(
         title: const Text('వీడియో వార్తలు'),
-        backgroundColor: const Color(0xFF0B1220),
-        foregroundColor: Colors.white,
+        backgroundColor: p.surface,
+        foregroundColor: p.onSurface,
+        elevation: 0,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: p.outlineVariant),
+        ),
       ),
-      body: const Center(
+      body: Center(
         child: Text(
           'Video News Maker — Coming Soon',
-          style: TextStyle(color: Colors.white70, fontSize: 16),
+          style: TextStyle(color: p.onSurfaceVariant, fontSize: 16),
         ),
       ),
     );

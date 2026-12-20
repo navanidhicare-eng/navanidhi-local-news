@@ -1,18 +1,34 @@
 import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'smart_network_image.dart';
 
+enum PosterTemplate {
+  paperCut('పేపర్ కటింగ్'),
+  breaking('BREAKING'),
+  localSpecial('ప్రత్యేక వార్త'),
+  alert('ALERT'),
+  development('అభివృద్ధి');
+
+  final String label;
+  const PosterTemplate(this.label);
+}
+
 class NewsPosterCard extends StatelessWidget {
   final String headline;
+  final String subHeading;
   final String bodyText;
   final Uint8List? imageBytes;
   final String? imageUrl;
+  final String district;
+  final String mandal;
   final String reporterName;
   final String reporterDesignation;
   final String reporterPhone;
   final String? reporterPhotoUrl;
-  final bool isBreakingTemplate;
+  final PosterTemplate template;
+  final String brandName;
   final TextStyle? headlineStyle;
   final TextStyle? bodyStyle;
   final VoidCallback? onTapEmptyPhoto;
@@ -20,62 +36,290 @@ class NewsPosterCard extends StatelessWidget {
   const NewsPosterCard({
     super.key,
     required this.headline,
+    this.subHeading = '',
     required this.bodyText,
     this.imageBytes,
     this.imageUrl,
+    this.district = '',
+    this.mandal = '',
     required this.reporterName,
     this.reporterDesignation = 'News Reporter',
     this.reporterPhone = '',
     this.reporterPhotoUrl,
-    this.isBreakingTemplate = true,
+    this.template = PosterTemplate.paperCut,
+    this.brandName = 'నవనిధి లోకల్ న్యూస్',
     this.headlineStyle,
     this.bodyStyle,
     this.onTapEmptyPhoto,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    Widget photoWidget;
+  Widget _buildPhoto() {
     if (imageBytes != null) {
-      photoWidget = Image.memory(imageBytes!, fit: BoxFit.cover);
-    } else if (imageUrl != null && imageUrl!.isNotEmpty) {
-      photoWidget = SmartNetworkImage(
-        imageUrl: imageUrl!,
-        fit: BoxFit.cover,
-      );
-    } else {
-      photoWidget = InkWell(
-        onTap: onTapEmptyPhoto,
-        child: Container(
-          color: Colors.grey.shade200,
-          alignment: Alignment.center,
-          child: const Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.add_photo_alternate, size: 36, color: Colors.black45),
-              SizedBox(height: 4),
+      return Image.memory(imageBytes!, fit: BoxFit.cover);
+    }
+    if (imageUrl != null && imageUrl!.isNotEmpty) {
+      return SmartNetworkImage(imageUrl: imageUrl!, fit: BoxFit.cover);
+    }
+    return InkWell(
+      onTap: onTapEmptyPhoto,
+      child: Container(
+        color: Colors.grey.shade200,
+        alignment: Alignment.center,
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.add_photo_alternate, size: 36, color: Colors.black45),
+            SizedBox(height: 4),
+            Text(
+              'ఫోటో ఎంచుకోండి (Tap Photo)',
+              style: TextStyle(color: Colors.black54),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPaperCutPoster() {
+    final today = DateFormat('dd MMM yyyy').format(DateTime.now());
+    final place = [mandal, district].where((s) => s.isNotEmpty).join(', ');
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFD6CFC2),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFFFDF8EC),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: const Color(0xFF8C8270), width: 1.2),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.28),
+              blurRadius: 10,
+              offset: const Offset(2, 5),
+            ),
+          ],
+        ),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Newspaper Masthead
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  color: const Color(0xFFB91C1C),
+                  child: Text(
+                    brandName.isNotEmpty ? brandName : 'నవనిధి లోకల్ న్యూస్',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  place.isEmpty ? today : '$place • $today',
+                  style: const TextStyle(
+                    color: Color(0xFF4B5563),
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            Container(height: 2, color: Colors.black87),
+            const SizedBox(height: 2),
+            Container(height: 0.8, color: Colors.black54),
+            const SizedBox(height: 8),
+
+            // Bold Newspaper Headline
+            Text(
+              headline.isEmpty ? 'వార్త హెడ్‌లైన్ ఇక్కడ కనిపిస్తుంది' : headline,
+              textAlign: TextAlign.center,
+              style: (headlineStyle ?? const TextStyle()).copyWith(
+                color: const Color(0xFF111827),
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+                height: 1.25,
+              ),
+            ),
+            if (subHeading.isNotEmpty) ...[
+              const SizedBox(height: 4),
               Text(
-                'ఫోటో ఎంచుకోండి (Tap Photo)',
-                style: TextStyle(color: Colors.black54),
+                subHeading,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFFB91C1C),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.3,
+                ),
               ),
             ],
-          ),
+            const SizedBox(height: 8),
+
+            // Photo with classic paper border
+            Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.black54, width: 1),
+              ),
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: _buildPhoto(),
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Newsprint Body Text with authentic dateline (Mandal, Date, Reporter)
+            Text.rich(
+              TextSpan(
+                style: (bodyStyle ?? const TextStyle()).copyWith(
+                  color: const Color(0xFF1F2937),
+                  fontSize: 13,
+                  height: 1.5,
+                ),
+                children: [
+                  TextSpan(
+                    text:
+                        '${mandal.isNotEmpty ? mandal : district}, $today (${reporterName.isNotEmpty ? reporterName : 'రిపోర్టర్'}): ',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF111827),
+                    ),
+                  ),
+                  TextSpan(
+                    text: bodyText.isEmpty
+                        ? 'వార్త వివరాలు ఇక్కడ కనిపిస్తాయి...'
+                        : bodyText,
+                  ),
+                ],
+              ),
+              textAlign: TextAlign.justify,
+            ),
+            const SizedBox(height: 10),
+            Container(height: 1, color: Colors.black38),
+            const SizedBox(height: 6),
+
+            // Classic Paper Reporter Credit Strip
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 15,
+                  backgroundColor: const Color(0xFF1E293B),
+                  backgroundImage: (reporterPhotoUrl != null &&
+                          reporterPhotoUrl!.isNotEmpty)
+                      ? smartImageProvider(reporterPhotoUrl!)
+                      : null,
+                  child: (reporterPhotoUrl == null || reporterPhotoUrl!.isEmpty)
+                      ? const Icon(Icons.person, color: Colors.white, size: 17)
+                      : null,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'రిపోర్టర్: ${reporterName.isNotEmpty ? reporterName : 'Reporter Name'}',
+                    style: const TextStyle(
+                      color: Color(0xFF111827),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ),
+                if (reporterPhone.isNotEmpty)
+                  Text(
+                    '📞 $reporterPhone',
+                    style: const TextStyle(
+                      color: Color(0xFFB91C1C),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 11.5,
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ),
-      );
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (template == PosterTemplate.paperCut) {
+      return _buildPaperCutPoster();
+    }
+
+    late final List<Color> frameGradient;
+    late final Color headerColor;
+    late final Color headerTextColor;
+    late final String headerText;
+    late final Color headlineStripColor;
+
+    switch (template) {
+      case PosterTemplate.breaking:
+        frameGradient = const [
+          Color(0xFF1E3A8A),
+          Color(0xFFDC2626),
+          Color(0xFFF59E0B),
+        ];
+        headerColor = const Color(0xFFD32F2F);
+        headerTextColor = Colors.white;
+        headerText = 'BREAKING NEWS';
+        headlineStripColor = const Color(0xFF0B63B6);
+      case PosterTemplate.localSpecial:
+        frameGradient = const [
+          Color(0xFF0F172A),
+          Color(0xFF1D4ED8),
+          Color(0xFFD97706),
+        ];
+        headerColor = const Color(0xFFD97706);
+        headerTextColor = Colors.white;
+        headerText = mandal.isNotEmpty
+            ? 'ప్రత్యేక వార్త • $mandal'
+            : 'ప్రత్యేక వార్త • LOCAL SPECIAL';
+        headlineStripColor = const Color(0xFF1E3A8A);
+      case PosterTemplate.alert:
+        frameGradient = const [
+          Color(0xFF111827),
+          Color(0xFF7F1D1D),
+          Color(0xFF111827),
+        ];
+        headerColor = const Color(0xFFFACC15);
+        headerTextColor = Colors.black;
+        headerText = 'ALERT • ప్రత్యేక హెచ్చరిక';
+        headlineStripColor = const Color(0xFF991B1B);
+      case PosterTemplate.development:
+        frameGradient = const [
+          Color(0xFF064E3B),
+          Color(0xFF059669),
+          Color(0xFF0EA5E9),
+        ];
+        headerColor = const Color(0xFF047857);
+        headerTextColor = Colors.white;
+        headerText = 'శుభవార్త • అభివృద్ధి';
+        headlineStripColor = const Color(0xFF065F46);
+      case PosterTemplate.paperCut:
+        return _buildPaperCutPoster();
     }
 
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF1E3A8A),
-            Color(0xFFDC2626),
-            Color(0xFFF59E0B),
-          ],
+          colors: frameGradient,
         ),
       ),
       child: Column(
@@ -101,15 +345,15 @@ class NewsPosterCard extends StatelessWidget {
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  color: const Color(0xFFD32F2F),
+                  color: headerColor,
                   alignment: Alignment.center,
                   child: Text(
-                    isBreakingTemplate ? 'BREAKING NEWS' : 'LATEST NEWS',
-                    style: const TextStyle(
-                      color: Colors.white,
+                    headerText,
+                    style: TextStyle(
+                      color: headerTextColor,
                       fontWeight: FontWeight.w900,
                       fontSize: 16,
-                      letterSpacing: 1.2,
+                      letterSpacing: 1.0,
                     ),
                   ),
                 ),
@@ -119,7 +363,7 @@ class NewsPosterCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(4),
                     child: AspectRatio(
                       aspectRatio: 16 / 9,
-                      child: photoWidget,
+                      child: _buildPhoto(),
                     ),
                   ),
                 ),
@@ -129,7 +373,7 @@ class NewsPosterCard extends StatelessWidget {
                     horizontal: 12,
                     vertical: 8,
                   ),
-                  color: const Color(0xFF0B63B6),
+                  color: headlineStripColor,
                   alignment: Alignment.center,
                   child: Text(
                     headline.isEmpty ? 'హెడ్‌లైన్ ఇక్కడ కనిపిస్తుంది' : headline,
@@ -143,6 +387,20 @@ class NewsPosterCard extends StatelessWidget {
                         ),
                   ),
                 ),
+                if (subHeading.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                    child: Text(
+                      subHeading,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: headlineStripColor,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
                   child: Text(

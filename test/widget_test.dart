@@ -23,6 +23,7 @@ void main() {
       const TeluguNewsApp(isDemoMode: true),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Manage Ads (ప్రకటనలు నిర్వహించండి)'), findsOneWidget);
+    expect(find.text('Manage Ads'), findsOneWidget);
+    expect(find.text('ప్రకటనలు నిర్వహించండి'), findsOneWidget);
   });
 }

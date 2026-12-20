@@ -1,61 +1,62 @@
-import 'dart:async';
-
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../core/constants/app_constants.dart';
 import '../models/user_model.dart';
-import '../services/auth_service.dart';
 import '../services/neon_api_service.dart';
 
 class AppAuthProvider extends ChangeNotifier {
-  final AuthService? _authService;
+  static const _tokenKey = 'navanidhi_jwt_token';
+  static const _secureStorage = FlutterSecureStorage();
+
   final NeonApiService? _neonApi;
   final bool isDemoMode;
 
-  StreamSubscription<User?>? _authSub;
-  StreamSubscription<UserModel?>? _profileSub;
-
-  User? _firebaseUser;
   UserModel? _userProfile;
   bool _isLoading = false;
   String? _errorMessage;
 
   AppAuthProvider({
-    AuthService? authService,
-    NeonApiService? neonApi,
+    this._neonApi,
     this.isDemoMode = false,
-  })  : _neonApi = neonApi,
-        _authService =
-            (isDemoMode || neonApi != null) ? null : (authService ?? AuthService()) {
+  }) {
     if (isDemoMode) {
-      _userProfile = UserModel(
+      _userProfile = const UserModel(
         uid: 'demo-user-1',
         name: 'ప్రసాద్ (Demo)',
         designation: 'News Reporter',
         phone: '9876543210',
         photoUrl: '',
-        district: AppConstants.districts.first,
-        mandal: AppConstants.mandals.first,
+        district: 'అనకాపల్లి',
+        mandal: 'అనకాపల్లి',
         role: AppConstants.roleAdmin,
         isSubscribed: true,
       );
-    } else if (_neonApi == null) {
-      _listenAuth();
+    } else if (_neonApi != null) {
+      _restoreSession();
+    }
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      final token = await _secureStorage.read(key: _tokenKey);
+      if (token == null || token.isEmpty) return;
+      _neonApi!.setAuthToken(token);
+      _userProfile = await _neonApi.refreshCurrentUser();
+      notifyListeners();
+    } catch (_) {
+      _neonApi?.setAuthToken(null);
+      await _secureStorage.delete(key: _tokenKey).catchError((_) {});
     }
   }
 
   bool get isNeonMode => _neonApi != null;
-  User? get firebaseUser => _firebaseUser;
   UserModel? get userProfile => _userProfile;
-  bool get isAuthenticated =>
-      (isDemoMode || isNeonMode) ? _userProfile != null : _firebaseUser != null;
+  bool get isAuthenticated => _userProfile != null;
   bool get isAdmin => _userProfile?.isAdmin ?? false;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
-  /// Allows toggling between 'admin' and 'reporter' in Local Demo Mode.
   void toggleDemoRole() {
     if (!isDemoMode || _userProfile == null) return;
     final nextRole = _userProfile!.isAdmin
@@ -65,7 +66,6 @@ class AppAuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// One-tap demo login as either 'reporter' or 'admin' when in Local Demo Mode.
   void loginDemoAs(String role) {
     if (!isDemoMode) return;
     final isAdm = role == AppConstants.roleAdmin;
@@ -79,14 +79,16 @@ class AppAuthProvider extends ChangeNotifier {
       mandal: AppConstants.mandals.first,
       role: isAdm ? AppConstants.roleAdmin : AppConstants.roleReporter,
       isSubscribed: isAdm,
-      subscriptionExpiry: isAdm
-          ? Timestamp.fromDate(DateTime.now().add(const Duration(days: 365)))
-          : null,
+      subscriptionExpiry:
+          isAdm ? DateTime.now().add(const Duration(days: 365)) : null,
     );
     notifyListeners();
   }
 
-  Future<bool> activateSubscription({required bool isYearly}) async {
+  Future<bool> verifyAndActivateSubscription({
+    required String orderId,
+    required String paymentPlan,
+  }) async {
     final current = _userProfile;
     if (current == null) return false;
 
@@ -94,71 +96,32 @@ class AppAuthProvider extends ChangeNotifier {
       _setLoading(true);
       _errorMessage = null;
       try {
-        _userProfile = await _neonApi!.activateSubscription(isYearly: isYearly);
+        _userProfile = await _neonApi!.verifyAndActivateSubscription(
+          orderId: orderId,
+          paymentPlan: paymentPlan,
+        );
         return true;
       } catch (e) {
-        _errorMessage = e.toString();
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
         return false;
       } finally {
         _setLoading(false);
       }
     }
 
-    final expiryDate = DateTime.now().add(
-      Duration(days: isYearly ? 365 : 30),
-    );
-    final expiryTs = Timestamp.fromDate(expiryDate);
-
     if (isDemoMode) {
       _userProfile = current.copyWith(
         isSubscribed: true,
-        subscriptionExpiry: expiryTs,
+        paymentPlan: paymentPlan,
+        subscriptionExpiry: DateTime.now().add(
+          Duration(days: paymentPlan == 'yearly' ? 365 : 30),
+        ),
       );
       notifyListeners();
       return true;
     }
 
-    _setLoading(true);
-    _errorMessage = null;
-    try {
-      await FirebaseFirestore.instance
-          .collection(AppConstants.usersCollection)
-          .doc(current.uid)
-          .update({
-        'isSubscribed': true,
-        'subscriptionExpiry': expiryTs,
-      });
-      return true;
-    } catch (e) {
-      _errorMessage = e.toString();
-      return false;
-    } finally {
-      _setLoading(false);
-    }
-  }
-
-  void _listenAuth() {
-    final service = _authService;
-    if (service == null) return;
-    _authSub = service.authStateChanges.listen((user) {
-      _firebaseUser = user;
-      _profileSub?.cancel();
-      if (user == null) {
-        _userProfile = null;
-        notifyListeners();
-      } else {
-        _profileSub = service.streamUserProfile(user.uid).listen(
-          (profile) {
-            _userProfile = profile;
-            notifyListeners();
-          },
-          onError: (Object error) {
-            _errorMessage = error.toString();
-            notifyListeners();
-          },
-        );
-      }
-    });
+    return false;
   }
 
   Future<bool> signIn(String email, String password) async {
@@ -182,6 +145,10 @@ class AppAuthProvider extends ChangeNotifier {
       _errorMessage = null;
       try {
         _userProfile = await _neonApi!.login(email, password);
+        final token = _neonApi.authToken;
+        if (token != null && token.isNotEmpty) {
+          await _secureStorage.write(key: _tokenKey, value: token);
+        }
         return true;
       } catch (e) {
         _errorMessage = e.toString().replaceFirst('Exception: ', '');
@@ -191,20 +158,38 @@ class AppAuthProvider extends ChangeNotifier {
       }
     }
 
-    _setLoading(true);
-    _errorMessage = null;
-    try {
-      await _authService!.signInWithEmail(email, password);
-      return true;
-    } on FirebaseAuthException catch (e) {
-      _errorMessage = e.message ?? 'Sign in failed';
-      return false;
-    } catch (e) {
-      _errorMessage = e.toString();
-      return false;
-    } finally {
-      _setLoading(false);
+    return false;
+  }
+
+  Future<Map<String, dynamic>> createCashfreeOrder({
+    required String accountType,
+    required String paymentPlan,
+    String? district,
+    String? mandal,
+    required String customerName,
+    required String customerEmail,
+    required String customerPhone,
+  }) async {
+    if (!isNeonMode) {
+      throw Exception('Cashfree online payment requires live backend mode');
     }
+    return _neonApi!.createCashfreeOrder(
+      accountType: accountType,
+      paymentPlan: paymentPlan,
+      district: district,
+      mandal: mandal,
+      customerName: customerName,
+      customerEmail: customerEmail,
+      customerPhone: customerPhone,
+      customerId: _userProfile?.uid,
+    );
+  }
+
+  Future<Map<String, dynamic>> checkCashfreeOrderStatus(String orderId) async {
+    if (!isNeonMode) {
+      return {'orderId': orderId, 'paid': true, 'orderStatus': 'PAID'};
+    }
+    return _neonApi!.checkCashfreeOrderStatus(orderId);
   }
 
   Future<bool> register({
@@ -215,6 +200,13 @@ class AppAuthProvider extends ChangeNotifier {
     required String phone,
     required String district,
     required String mandal,
+    Uint8List? livePhotoBytes,
+    Uint8List? aadharFrontBytes,
+    Uint8List? aadharBackBytes,
+    String? paymentOrderId,
+    String paymentPlan = 'monthly',
+    String accountType = 'reporter',
+    String customBrandName = '',
   }) async {
     if (isDemoMode) {
       _userProfile = UserModel(
@@ -227,6 +219,11 @@ class AppAuthProvider extends ChangeNotifier {
         district: district,
         mandal: mandal,
         role: AppConstants.roleReporter,
+        paymentPlan: paymentPlan,
+        isSubscribed: true,
+        approvalStatus: accountType == 'poster_maker' ? 'approved' : 'pending',
+        accountType: accountType,
+        customBrandName: customBrandName,
       );
       notifyListeners();
       return true;
@@ -244,7 +241,18 @@ class AppAuthProvider extends ChangeNotifier {
           phone: phone,
           district: district,
           mandal: mandal,
+          livePhotoBytes: livePhotoBytes,
+          aadharFrontBytes: aadharFrontBytes,
+          aadharBackBytes: aadharBackBytes,
+          paymentOrderId: paymentOrderId,
+          paymentPlan: paymentPlan,
+          accountType: accountType,
+          customBrandName: customBrandName,
         );
+        final token = _neonApi.authToken;
+        if (token != null && token.isNotEmpty) {
+          await _secureStorage.write(key: _tokenKey, value: token);
+        }
         return true;
       } catch (e) {
         _errorMessage = e.toString().replaceFirst('Exception: ', '');
@@ -254,28 +262,7 @@ class AppAuthProvider extends ChangeNotifier {
       }
     }
 
-    _setLoading(true);
-    _errorMessage = null;
-    try {
-      await _authService!.registerWithEmail(
-        email: email,
-        password: password,
-        name: name,
-        designation: designation,
-        phone: phone,
-        district: district,
-        mandal: mandal,
-      );
-      return true;
-    } on FirebaseAuthException catch (e) {
-      _errorMessage = e.message ?? 'Registration failed';
-      return false;
-    } catch (e) {
-      _errorMessage = e.toString();
-      return false;
-    } finally {
-      _setLoading(false);
-    }
+    return false;
   }
 
   Future<bool> updateProfile({
@@ -326,40 +313,28 @@ class AppAuthProvider extends ChangeNotifier {
       }
     }
 
+    return false;
+  }
+
+  Future<void> refreshProfile() async {
+    if (!isNeonMode || _userProfile == null) return;
     _setLoading(true);
-    _errorMessage = null;
     try {
-      await _authService!.updateProfile(
-        current: current,
-        name: name,
-        designation: designation,
-        phone: phone,
-        district: district,
-        mandal: mandal,
-        newPhotoBytes: newPhotoBytes,
-      );
-      return true;
+      _userProfile = await _neonApi!.refreshCurrentUser();
     } catch (e) {
-      _errorMessage = e.toString();
-      return false;
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
     } finally {
       _setLoading(false);
     }
   }
 
   Future<void> signOut() async {
-    if (isDemoMode) {
-      _userProfile = null;
-      notifyListeners();
-      return;
-    }
     if (isNeonMode) {
       _neonApi!.setAuthToken(null);
-      _userProfile = null;
-      notifyListeners();
-      return;
+      await _secureStorage.delete(key: _tokenKey).catchError((_) {});
     }
-    await _authService!.signOut();
+    _userProfile = null;
+    notifyListeners();
   }
 
   void clearError() {
@@ -370,12 +345,5 @@ class AppAuthProvider extends ChangeNotifier {
   void _setLoading(bool value) {
     _isLoading = value;
     notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    _authSub?.cancel();
-    _profileSub?.cancel();
-    super.dispose();
   }
 }

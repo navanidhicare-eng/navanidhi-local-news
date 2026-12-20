@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+:root {
+  --surface: #faf8f4;
+  --card: #ffffff;
+  --ink: #141413;
+  --muted: #57534e;
+  --border: #e7e2d8;
+  --crimson: #c62828;
+  --gold: #b45309;
+}
+
+body {
+  background-color: var(--surface);
+  color: var(--ink);
+  font-family: "Noto Sans Telugu", "Plus Jakarta Sans", system-ui, sans-serif;
+}

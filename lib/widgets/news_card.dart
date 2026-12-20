@@ -1,11 +1,10 @@
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/utils/news_share_helper.dart';
 import '../models/news_post.dart';
 import '../screens/home/news_detail_screen.dart';
-import 'smart_network_image.dart';
+import 'news_poster_card.dart';
 
 class NewsCard extends StatelessWidget {
   final NewsPost post;
@@ -19,10 +18,16 @@ class NewsCard extends StatelessWidget {
     this.onOpenSharedView,
   });
 
+  PosterTemplate _resolveTemplate() {
+    for (final t in PosterTemplate.values) {
+      if (t.name == post.template) return t;
+    }
+    return PosterTemplate.paperCut;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final formattedDate =
-        DateFormat('dd MMM yyyy, hh:mm a').format(post.createdAt.toDate());
+    final template = _resolveTemplate();
 
     return SelectionContainer.disabled(
       child: Card(
@@ -44,7 +49,7 @@ class NewsCard extends StatelessWidget {
             );
           },
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (isHighlighted)
                 Container(
@@ -63,141 +68,85 @@ class NewsCard extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (post.imageUrl.isNotEmpty)
-                AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: SmartNetworkImage(
-                    imageUrl: post.imageUrl,
-                    fit: BoxFit.cover,
-                  ),
-                ),
+              NewsPosterCard(
+                headline: post.headline,
+                subHeading: post.subHeading,
+                bodyText: post.bodyText,
+                imageUrl: post.imageUrl,
+                district: post.district,
+                mandal: post.mandal,
+                reporterName: post.reporterName,
+                reporterPhone: post.reporterPhone,
+                template: template,
+                brandName: post.displayBrand,
+              ),
               Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.red.shade50,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: Colors.red.shade200),
-                          ),
-                          child: Text(
-                            '${post.mandal} • ${post.district}',
-                            style: TextStyle(
-                              color: Colors.red.shade800,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          formattedDate,
-                          style: TextStyle(
-                            color: Colors.grey.shade600,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
                     Text(
-                      post.headline,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        height: 1.3,
+                      'పూర్తి వార్త చదవండి →',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.red.shade700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    if (post.bodyText.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        post.bodyText,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Colors.grey.shade800,
-                          height: 1.4,
-                        ),
+                    const SizedBox(width: 10),
+                    Icon(
+                      Icons.remove_red_eye_outlined,
+                      size: 14,
+                      color: Colors.grey.shade600,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      '${post.viewsCount}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade700,
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'పూర్తి వార్త చదవండి →',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.red.shade700,
-                          fontWeight: FontWeight.w600,
+                    ),
+                    const Spacer(),
+                    if (onOpenSharedView != null)
+                      IconButton(
+                        tooltip: 'Open Shared Link View',
+                        icon: const Icon(
+                          Icons.open_in_new,
+                          size: 18,
+                          color: Colors.blueGrey,
                         ),
+                        onPressed: onOpenSharedView,
                       ),
-                    ],
-                    const Divider(height: 20),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.person_outline,
-                          size: 16,
-                          color: Colors.grey,
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            post.reporterName.isEmpty
-                                ? 'Reporter'
-                                : post.reporterName,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        if (onOpenSharedView != null)
-                          IconButton(
-                            tooltip: 'Open Shared Link View',
-                            icon: const Icon(
-                              Icons.open_in_new,
-                              size: 18,
-                              color: Colors.blueGrey,
-                            ),
-                            onPressed: onOpenSharedView,
-                          ),
-                        IconButton(
-                          tooltip: 'Copy News Link',
-                          icon: const Icon(
-                            Icons.link,
-                            size: 18,
-                            color: Colors.blueGrey,
-                          ),
-                          onPressed: () async {
-                            final url = NewsShareHelper.buildNewsUrl(
-                              post.postId,
-                            );
-                            await Clipboard.setData(ClipboardData(text: url));
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('లింక్ కాపీ అయింది: $url')),
-                              );
-                            }
-                          },
-                        ),
-                        TextButton.icon(
-                          onPressed: () =>
-                              NewsShareHelper.shareNewsLink(context, post),
-                          icon: const Icon(Icons.share, size: 16),
-                          label: const Text('Share'),
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.red.shade700,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                        ),
-                      ],
+                    IconButton(
+                      tooltip: 'Copy News Link',
+                      icon: const Icon(
+                        Icons.link,
+                        size: 18,
+                        color: Colors.blueGrey,
+                      ),
+                      onPressed: () async {
+                        final url = NewsShareHelper.buildNewsUrl(post.postId);
+                        await Clipboard.setData(ClipboardData(text: url));
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('లింక్ కాపీ అయింది: $url')),
+                          );
+                        }
+                      },
+                    ),
+                    TextButton.icon(
+                      onPressed: () => NewsShareHelper.shareNewsLink(
+                        context,
+                        post,
+                        template: template,
+                      ),
+                      icon: const Icon(Icons.share, size: 16),
+                      label: const Text('Share'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.red.shade700,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
                     ),
                   ],
                 ),

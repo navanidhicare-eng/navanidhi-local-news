@@ -48,4 +48,12 @@ app.*.map.json
 .widget_preview/
 .neon
 node_modules/
+.next/
+.vercel/
+.env.local
+web/.env.local
+*.tsbuildinfo
+android/key.properties
+*.jks
+*.keystore
 .env.local

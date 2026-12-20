@@ -9,6 +9,11 @@ class LocationProvider extends ChangeNotifier {
   final bool isDemoMode;
 
   List<LocationItem> _locations = [];
+  List<LocationItem> _availableReporterLocations = [];
+  int _monthlyPrice = 99;
+  int _yearlyPrice = 999;
+  int _posterMonthlyPrice = 99;
+  int _posterYearlyPrice = 999;
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -21,17 +26,22 @@ class LocationProvider extends ChangeNotifier {
   }
 
   List<LocationItem> get locations => _locations;
+  List<LocationItem> get availableReporterLocations => _availableReporterLocations;
+  int get monthlyPrice => _monthlyPrice;
+  int get yearlyPrice => _yearlyPrice;
+  int get posterMonthlyPrice => _posterMonthlyPrice;
+  int get posterYearlyPrice => _posterYearlyPrice;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
   List<String> get districts {
     final set = _locations.map((e) => e.district).toSet().toList();
-    return set.isEmpty ? AppConstants.districts : set;
+    return (set.isEmpty && isDemoMode) ? AppConstants.districts : set;
   }
 
   List<String> get mandals {
     final set = _locations.map((e) => e.mandal).toSet().toList();
-    return set.isEmpty ? AppConstants.mandals : set;
+    return (set.isEmpty && isDemoMode) ? AppConstants.mandals : set;
   }
 
   List<String> mandalsForDistrict(String district) {
@@ -40,7 +50,21 @@ class LocationProvider extends ChangeNotifier {
         .map((e) => e.mandal)
         .toSet()
         .toList();
-    return filtered.isEmpty ? mandals : filtered;
+    return filtered;
+  }
+
+  List<String> get availableReporterDistricts {
+    if (isDemoMode) return districts;
+    return _availableReporterLocations.map((e) => e.district).toSet().toList();
+  }
+
+  List<String> availableReporterMandalsForDistrict(String district) {
+    if (isDemoMode) return mandalsForDistrict(district);
+    return _availableReporterLocations
+        .where((e) => e.district == district)
+        .map((e) => e.mandal)
+        .toSet()
+        .toList();
   }
 
   void _seedFallback() {
@@ -62,19 +86,41 @@ class LocationProvider extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      final fetched = await neonApi!.fetchLocations();
-      if (fetched.isNotEmpty) {
-        _locations = fetched;
-      } else {
-        _seedFallback();
-      }
+      final results = await Future.wait<List<LocationItem>>([
+        neonApi!.fetchLocations(),
+        neonApi!.fetchLocations(availableFor: 'reporter'),
+      ]);
+      _locations = results[0];
+      _availableReporterLocations = results[1];
+      final prices = await neonApi!.fetchPlanPrices().catchError(
+        (_) => (
+          monthly: _monthlyPrice,
+          yearly: _yearlyPrice,
+          posterMonthly: _posterMonthlyPrice,
+          posterYearly: _posterYearlyPrice,
+        ),
+      );
+      _monthlyPrice = prices.monthly;
+      _yearlyPrice = prices.yearly;
+      _posterMonthlyPrice = prices.posterMonthly;
+      _posterYearlyPrice = prices.posterYearly;
     } catch (e) {
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
-      if (_locations.isEmpty) _seedFallback();
+      if (isDemoMode && _locations.isEmpty) _seedFallback();
     } finally {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> refreshAvailableReporterLocations() async {
+    if (neonApi == null || isDemoMode) return;
+    try {
+      _availableReporterLocations = await neonApi!.fetchLocations(
+        availableFor: 'reporter',
+      );
+      notifyListeners();
+    } catch (_) {}
   }
 
   Future<bool> addLocation({

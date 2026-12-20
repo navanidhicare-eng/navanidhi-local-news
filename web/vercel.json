@@ -1,0 +1,9 @@
+{
+  "framework": "nextjs",
+  "crons": [
+    {
+      "path": "/api/admin/cleanup-expired",
+      "schedule": "0 2 * * *"
+    }
+  ]
+}

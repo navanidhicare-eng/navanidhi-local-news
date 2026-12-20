@@ -17,12 +17,17 @@ class ImageCompressHelper {
     return Uint8List.fromList(jpg);
   }
 
+  /// Resizes & compresses [rawBytes] (max width 1080px, JPEG quality 70).
+  static Future<Uint8List> compressToJpegBytes(Uint8List rawBytes) async {
+    return kIsWeb
+        ? _compressSync(rawBytes)
+        : await compute(_compressSync, rawBytes);
+  }
+
   /// Resizes & compresses [rawBytes] (max width 1080px, JPEG quality 70)
   /// and returns an HTML Data URI (`data:image/jpeg;base64,...`).
   static Future<String> compressToDataUri(Uint8List rawBytes) async {
-    final compressed = kIsWeb
-        ? _compressSync(rawBytes)
-        : await compute(_compressSync, rawBytes);
+    final compressed = await compressToJpegBytes(rawBytes);
     return Uri.dataFromBytes(compressed, mimeType: 'image/jpeg').toString();
   }
 }

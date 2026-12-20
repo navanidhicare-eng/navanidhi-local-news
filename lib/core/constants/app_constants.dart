@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 class AppConstants {
   AppConstants._();
 
@@ -43,12 +45,33 @@ class AppConstants {
   // Feed ad interval
   static const int adInsertInterval = 4;
 
-  // Public web base URL for shared news links (used on mobile when sharing)
-  static const String publicWebBaseUrl = 'https://web-gilt-seven-ao4wqrxv2v.vercel.app';
+  // Must match build number (+N) in pubspec.yaml for OTA update comparison
+  static const int currentAppBuildNumber = 1;
 
-  // Live Neon Functions API Base URL
-  static const String neonApiBaseUrl =
-      'https://br-square-cherry-bigugedi-newsapi.compute.c-5.ap-southeast-1.aws.neon.tech';
+  // Public web base URL:
+  // - Uses --dart-define=PUBLIC_WEB_URL=... if provided
+  // - In debug mode (flutter run), uses local Next.js (10.0.2.2:3000 on Android, localhost:3000 elsewhere)
+  // - In release mode, uses production domain
+  static const String _envPublicWebUrl = String.fromEnvironment('PUBLIC_WEB_URL');
+  static const String _envApiBaseUrl = String.fromEnvironment('API_BASE_URL');
+
+  static String get _localOrigin {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return 'http://10.0.2.2:3000';
+    }
+    return 'http://localhost:3000';
+  }
+
+  static String get publicWebBaseUrl {
+    if (_envPublicWebUrl.isNotEmpty) return _envPublicWebUrl;
+    if (kDebugMode) return _localOrigin;
+    return 'https://news.navanidhi.org';
+  }
+
+  static String get neonApiBaseUrl {
+    if (_envApiBaseUrl.isNotEmpty) return _envApiBaseUrl;
+    return '$publicWebBaseUrl/api';
+  }
 
   // Telugu Google Fonts supported in Poster Editor
   static const List<String> teluguFonts = [
