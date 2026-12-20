@@ -20,7 +20,7 @@ import 'screens/profile/login_screen.dart';
 import 'screens/profile/menu_screen.dart';
 import 'screens/profile/profile_screen.dart';
 import 'services/neon_api_service.dart';
-
+   
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const TeluguNewsApp());
