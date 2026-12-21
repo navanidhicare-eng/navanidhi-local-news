@@ -759,7 +759,7 @@ export default function AdminDashboardPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="psdgandepalli@gmail.com"
+                placeholder="Enter admin email"
                 className={inputClass}
                 required
               />
