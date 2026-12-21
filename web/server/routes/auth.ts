@@ -110,10 +110,20 @@ authRoutes.post(
     const paymentProof = `cashfree:${orderId}`;
 
     const replayCheck = await pool.query(
-      `SELECT 1 FROM users WHERE payment_proof_url = $1 LIMIT 1`,
+      `SELECT uid, email, name, designation, phone, photo_url, district, mandal, role,
+              is_subscribed, subscription_expiry, aadhar_front_url, aadhar_back_url,
+              payment_proof_url, payment_plan, approval_status, created_at, terms_accepted_at, terms_version,
+              account_type, custom_brand_name
+       FROM users WHERE payment_proof_url = $1 LIMIT 1`,
       [paymentProof]
     );
     if (replayCheck.rows.length > 0) {
+      const existing = replayCheck.rows[0];
+      if (String(existing.email).toLowerCase() === body.email.toLowerCase()) {
+        const user = mapUserRow(existing);
+        const token = signToken({ uid: String(user.uid), role: String(user.role) });
+        return c.json({ token, user }, 200);
+      }
       return c.json({ error: "This Cashfree payment order has already been used." }, 409);
     }
 

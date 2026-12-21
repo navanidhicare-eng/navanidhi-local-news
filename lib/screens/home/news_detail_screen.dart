@@ -246,10 +246,17 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                                     width: 2,
                                   ),
                                 ),
-                                child: const Icon(
-                                  Icons.person,
-                                  color: EditorialColors.lightOnSurfaceVariant,
-                                ),
+                                child: post.reporterPhotoUrl.isNotEmpty
+                                    ? ClipOval(
+                                        child: SmartNetworkImage(
+                                          imageUrl: post.reporterPhotoUrl,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.person,
+                                        color: EditorialColors.lightOnSurfaceVariant,
+                                      ),
                               ),
                               const SizedBox(width: 12),
                               Expanded(

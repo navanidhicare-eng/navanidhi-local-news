@@ -1,12 +1,125 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { pool } from "../config/db";
-import { extractBearerClaims } from "../middleware/auth";
+import { extractBearerClaims, hashPassword } from "../middleware/auth";
 import { rateLimit } from "../middleware/security";
 import { createCashfreeOrder, fetchCashfreeOrder, getCashfreeConfig } from "../services/cashfree";
+import { redisBumpVersion } from "../services/redis";
 import { mapUserRow } from "../utils/mappers";
+import { sanitizeText } from "../utils/validation";
 
 export const paymentRoutes = new Hono();
+
+let pendingTableReady = false;
+async function ensurePendingRegistrationsTable(): Promise<void> {
+  if (pendingTableReady) return;
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pending_registrations (
+      order_id TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      name TEXT NOT NULL,
+      designation TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      photo_url TEXT NOT NULL DEFAULT '',
+      district TEXT NOT NULL,
+      mandal TEXT NOT NULL,
+      aadhar_front_url TEXT NOT NULL DEFAULT '',
+      aadhar_back_url TEXT NOT NULL DEFAULT '',
+      payment_plan TEXT NOT NULL DEFAULT 'monthly',
+      account_type TEXT NOT NULL DEFAULT 'reporter',
+      custom_brand_name TEXT NOT NULL DEFAULT '',
+      terms_version TEXT NOT NULL DEFAULT 'v1.0',
+      completed BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  pendingTableReady = true;
+}
+
+export async function completePendingRegistration(
+  orderId: string,
+  orderAmount: number
+): Promise<void> {
+  await ensurePendingRegistrationsTable();
+  const { rows: pendRows } = await pool.query(
+    `SELECT * FROM pending_registrations WHERE order_id = $1 LIMIT 1`,
+    [orderId]
+  );
+  if (pendRows.length === 0) return;
+  const p = pendRows[0];
+  if (p.completed) return;
+
+  const accountType = p.account_type === "poster_maker" ? "poster_maker" : "reporter";
+  const paymentPlan = p.payment_plan === "yearly" ? "yearly" : "monthly";
+  const expectedAmount = await getPlanPriceInr(accountType, paymentPlan);
+  if (orderAmount + 0.01 < expectedAmount) return;
+
+  const paymentProof = `cashfree:${orderId}`;
+  const existing = await pool.query(
+    `SELECT uid FROM users WHERE payment_proof_url = $1 OR LOWER(email) = LOWER($2) LIMIT 1`,
+    [paymentProof, String(p.email)]
+  );
+  if (existing.rows.length > 0) {
+    await pool.query(
+      `UPDATE pending_registrations SET completed = TRUE WHERE order_id = $1`,
+      [orderId]
+    );
+    return;
+  }
+
+  const uid = randomUUID();
+  const approvalStatus = accountType === "poster_maker" ? "approved" : "pending";
+  const intervalDays = paymentPlan === "yearly" ? "365 days" : "30 days";
+
+  try {
+    await pool.query(
+      `INSERT INTO users (
+         uid, email, password_hash, name, designation, phone, photo_url,
+         district, mandal, role, is_subscribed, subscription_expiry,
+         aadhar_front_url, aadhar_back_url, payment_proof_url, payment_plan,
+         approval_status, terms_accepted_at, terms_version, account_type, custom_brand_name
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'reporter', TRUE, NOW() + ($10)::interval,
+               $11, $12, $13, $14, $15, NOW(), $16, $17, $18)`,
+      [
+        uid,
+        String(p.email).toLowerCase(),
+        String(p.password_hash),
+        String(p.name),
+        String(p.designation || (accountType === "poster_maker" ? "Poster Maker" : "News Reporter")),
+        String(p.phone || ""),
+        String(p.photo_url || ""),
+        String(p.district),
+        String(p.mandal),
+        intervalDays,
+        String(p.aadhar_front_url || ""),
+        String(p.aadhar_back_url || ""),
+        paymentProof,
+        paymentPlan,
+        approvalStatus,
+        String(p.terms_version || "v1.0"),
+        accountType,
+        String(p.custom_brand_name || ""),
+      ]
+    );
+    if (accountType === "reporter") {
+      await redisBumpVersion("ver:locations");
+    }
+    await pool.query(
+      `UPDATE pending_registrations SET completed = TRUE WHERE order_id = $1`,
+      [orderId]
+    );
+  } catch (err: unknown) {
+    const pgErr = err as { code?: string };
+    if (pgErr.code === "23505") {
+      await pool.query(
+        `UPDATE pending_registrations SET completed = TRUE WHERE order_id = $1`,
+        [orderId]
+      );
+    }
+  }
+}
 
 export async function getPlanPriceInr(
   accountType: string,
@@ -49,6 +162,20 @@ paymentRoutes.post(
       customerEmail?: string;
       customerPhone?: string;
       customerId?: string;
+      registration?: {
+        email?: string;
+        password?: string;
+        name?: string;
+        designation?: string;
+        phone?: string;
+        district?: string;
+        mandal?: string;
+        photoUrl?: string;
+        aadharFrontUrl?: string;
+        aadharBackUrl?: string;
+        customBrandName?: string;
+        termsVersion?: string;
+      };
     }>();
 
     const accountType =
@@ -109,6 +236,48 @@ paymentRoutes.post(
         returnUrl,
       });
 
+      const reg = body.registration;
+      if (
+        reg &&
+        reg.email &&
+        reg.password &&
+        reg.password.length >= 6 &&
+        reg.name &&
+        reg.district &&
+        reg.mandal
+      ) {
+        await ensurePendingRegistrationsTable();
+        await pool.query(
+          `INSERT INTO pending_registrations (
+             order_id, email, password_hash, name, designation, phone, photo_url,
+             district, mandal, aadhar_front_url, aadhar_back_url, payment_plan,
+             account_type, custom_brand_name, terms_version
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+           ON CONFLICT (order_id) DO NOTHING`,
+          [
+            order.orderId,
+            reg.email.trim().toLowerCase(),
+            hashPassword(reg.password),
+            sanitizeText(reg.name, 80),
+            sanitizeText(
+              reg.designation || (accountType === "poster_maker" ? "Poster Maker" : "News Reporter"),
+              60
+            ),
+            sanitizeText(reg.phone || "", 20),
+            (reg.photoUrl || "").trim(),
+            sanitizeText(reg.district, 80),
+            sanitizeText(reg.mandal, 80),
+            (reg.aadharFrontUrl || "").trim(),
+            (reg.aadharBackUrl || "").trim(),
+            paymentPlan,
+            accountType,
+            accountType === "poster_maker" ? sanitizeText(reg.customBrandName || "", 80) : "",
+            sanitizeText(reg.termsVersion || "v1.0", 20),
+          ]
+        );
+      }
+
       return c.json({
         orderId: order.orderId,
         paymentSessionId: order.paymentSessionId,
@@ -137,6 +306,9 @@ paymentRoutes.get("/payments/callback", async (c) => {
       const result = await fetchCashfreeOrder(orderId);
       paid = result.paid;
       status = result.orderStatus;
+      if (paid) {
+        await completePendingRegistration(orderId, result.orderAmount).catch(() => {});
+      }
     } catch {
       status = "PENDING";
     }
@@ -172,6 +344,9 @@ paymentRoutes.get("/payments/status/:orderId", async (c) => {
   const orderId = c.req.param("orderId");
   try {
     const result = await fetchCashfreeOrder(orderId);
+    if (result.paid) {
+      await completePendingRegistration(orderId, result.orderAmount).catch(() => {});
+    }
     return c.json(result);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to verify order";
@@ -258,6 +433,19 @@ paymentRoutes.post("/payments/webhook", async (c) => {
     if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
       return c.json({ error: "Invalid webhook signature" }, 401);
     }
+    try {
+      const payload = JSON.parse(rawBody) as {
+        data?: { order?: { order_id?: string; order_amount?: number; order_status?: string } };
+      };
+      const whOrderId = payload.data?.order?.order_id;
+      const whStatus = payload.data?.order?.order_status;
+      if (whOrderId && whStatus === "PAID") {
+        await completePendingRegistration(
+          whOrderId,
+          Number(payload.data?.order?.order_amount || 0)
+        ).catch(() => {});
+      }
+    } catch {}
     return c.json({ received: true });
   } catch {
     return c.json({ error: "Webhook verification failed" }, 500);

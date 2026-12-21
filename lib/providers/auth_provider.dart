@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -7,12 +9,14 @@ import '../services/neon_api_service.dart';
 
 class AppAuthProvider extends ChangeNotifier {
   static const _tokenKey = 'navanidhi_jwt_token';
+  static const _profileKey = 'navanidhi_user_profile';
   static const _secureStorage = FlutterSecureStorage();
 
   final NeonApiService? _neonApi;
   final bool isDemoMode;
 
   UserModel? _userProfile;
+  bool _isInitializing = false;
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -33,25 +37,69 @@ class AppAuthProvider extends ChangeNotifier {
         isSubscribed: true,
       );
     } else if (_neonApi != null) {
+      _isInitializing = true;
       _restoreSession();
     }
+  }
+
+  Future<void> _cacheProfile(UserModel? user) async {
+    try {
+      if (user == null) {
+        await _secureStorage.delete(key: _profileKey);
+      } else {
+        await _secureStorage.write(
+          key: _profileKey,
+          value: jsonEncode(user.toMap()),
+        );
+      }
+    } catch (_) {}
   }
 
   Future<void> _restoreSession() async {
     try {
       final token = await _secureStorage.read(key: _tokenKey);
-      if (token == null || token.isEmpty) return;
+      if (token == null || token.isEmpty) {
+        _isInitializing = false;
+        notifyListeners();
+        return;
+      }
       _neonApi!.setAuthToken(token);
-      _userProfile = await _neonApi.refreshCurrentUser();
+
+      final cachedRaw = await _secureStorage.read(key: _profileKey);
+      if (cachedRaw != null && cachedRaw.isNotEmpty) {
+        try {
+          final map = jsonDecode(cachedRaw) as Map<String, dynamic>;
+          _userProfile = UserModel.fromMap(map);
+          _isInitializing = false;
+          notifyListeners();
+        } catch (_) {}
+      }
+
+      final fresh = await _neonApi.refreshCurrentUser();
+      _userProfile = fresh;
+      await _cacheProfile(fresh);
+    } catch (e) {
+      final msg = e.toString().toLowerCase();
+      final isAuthRejected =
+          msg.contains('401') ||
+          msg.contains('unauthorized') ||
+          msg.contains('invalid token') ||
+          msg.contains('user not found');
+      if (_userProfile == null || isAuthRejected) {
+        _neonApi?.setAuthToken(null);
+        _userProfile = null;
+        await _secureStorage.delete(key: _tokenKey).catchError((_) {});
+        await _secureStorage.delete(key: _profileKey).catchError((_) {});
+      }
+    } finally {
+      _isInitializing = false;
       notifyListeners();
-    } catch (_) {
-      _neonApi?.setAuthToken(null);
-      await _secureStorage.delete(key: _tokenKey).catchError((_) {});
     }
   }
 
   bool get isNeonMode => _neonApi != null;
   UserModel? get userProfile => _userProfile;
+  bool get isInitializing => _isInitializing;
   bool get isAuthenticated => _userProfile != null;
   bool get isAdmin => _userProfile?.isAdmin ?? false;
   bool get isLoading => _isLoading;
@@ -149,6 +197,7 @@ class AppAuthProvider extends ChangeNotifier {
         if (token != null && token.isNotEmpty) {
           await _secureStorage.write(key: _tokenKey, value: token);
         }
+        await _cacheProfile(_userProfile);
         return true;
       } catch (e) {
         _errorMessage = e.toString().replaceFirst('Exception: ', '');
@@ -194,6 +243,10 @@ class AppAuthProvider extends ChangeNotifier {
     required String customerName,
     required String customerEmail,
     required String customerPhone,
+    Map<String, dynamic>? registration,
+    Uint8List? livePhotoBytes,
+    Uint8List? aadharFrontBytes,
+    Uint8List? aadharBackBytes,
   }) async {
     if (!isNeonMode) {
       throw Exception('Cashfree online payment requires live backend mode');
@@ -207,6 +260,10 @@ class AppAuthProvider extends ChangeNotifier {
       customerEmail: customerEmail,
       customerPhone: customerPhone,
       customerId: _userProfile?.uid,
+      registration: registration,
+      livePhotoBytes: livePhotoBytes,
+      aadharFrontBytes: aadharFrontBytes,
+      aadharBackBytes: aadharBackBytes,
     );
   }
 
@@ -278,6 +335,7 @@ class AppAuthProvider extends ChangeNotifier {
         if (token != null && token.isNotEmpty) {
           await _secureStorage.write(key: _tokenKey, value: token);
         }
+        await _cacheProfile(_userProfile);
         return true;
       } catch (e) {
         _errorMessage = e.toString().replaceFirst('Exception: ', '');
@@ -329,6 +387,7 @@ class AppAuthProvider extends ChangeNotifier {
           mandal: mandal,
           newPhotoBytes: newPhotoBytes,
         );
+        await _cacheProfile(_userProfile);
         return true;
       } catch (e) {
         _errorMessage = e.toString().replaceFirst('Exception: ', '');
@@ -346,6 +405,7 @@ class AppAuthProvider extends ChangeNotifier {
     _setLoading(true);
     try {
       _userProfile = await _neonApi!.refreshCurrentUser();
+      await _cacheProfile(_userProfile);
     } catch (e) {
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
     } finally {
@@ -357,6 +417,7 @@ class AppAuthProvider extends ChangeNotifier {
     if (isNeonMode) {
       _neonApi!.setAuthToken(null);
       await _secureStorage.delete(key: _tokenKey).catchError((_) {});
+      await _secureStorage.delete(key: _profileKey).catchError((_) {});
     }
     _userProfile = null;
     notifyListeners();

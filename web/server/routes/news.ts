@@ -41,6 +41,7 @@ export async function flushPendingViews(): Promise<number> {
 // Public News Feed (15-day active filter, keyset cursor pagination + Redis cache)
 newsRoutes.get("/news", async (c) => {
   const mandal = c.req.query("mandal") || "All";
+  const reporterUid = (c.req.query("reporterUid") || "").trim();
   const cursor = (c.req.query("cursor") || "").trim();
   const rawLimit = Number(c.req.query("limit") || "10");
   const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 50) : 10;
@@ -50,27 +51,35 @@ newsRoutes.get("/news", async (c) => {
   if (!cursor) {
     const ver = await redisGetVersion("ver:news");
     const cacheKey = `feed:v${ver}:${mandal}:${limit}`;
-    const cached = await redisGetJson<{
-      posts: unknown[];
-      nextCursor: string | null;
-      hasMore: boolean;
-    }>(cacheKey);
-    if (cached) {
-      return c.json(cached);
+    if (!reporterUid) {
+      const cached = await redisGetJson<{
+        posts: unknown[];
+        nextCursor: string | null;
+        hasMore: boolean;
+      }>(cacheKey);
+      if (cached) {
+        return c.json(cached);
+      }
     }
 
     const params: unknown[] = [];
-    let whereClause = "WHERE expire_at > NOW() AND COALESCE(is_public_feed, TRUE) = TRUE";
+    let whereClause = "WHERE np.expire_at > NOW() AND COALESCE(np.is_public_feed, TRUE) = TRUE";
     if (mandal !== "All") {
       params.push(mandal);
-      whereClause += ` AND mandal = $${params.length}`;
+      whereClause += ` AND np.mandal = $${params.length}`;
+    }
+    if (reporterUid) {
+      params.push(reporterUid);
+      whereClause += ` AND np.reporter_uid = $${params.length}`;
     }
     params.push(limit + 1);
 
     const { rows } = await pool.query(
-      `SELECT post_id, headline, sub_heading, body_text, image_url, district, mandal, reporter_name, reporter_phone, template, brand_name, is_public_feed, views_count, created_at, expire_at
-       FROM news_posts ${whereClause}
-       ORDER BY created_at DESC, post_id DESC
+      `SELECT np.post_id, np.reporter_uid, np.headline, np.sub_heading, np.body_text, np.image_url, np.district, np.mandal, np.reporter_name, np.reporter_phone, u.photo_url AS reporter_photo_url, np.template, np.brand_name, np.is_public_feed, np.views_count, np.created_at, np.expire_at
+       FROM news_posts np
+       LEFT JOIN users u ON u.uid = np.reporter_uid
+       ${whereClause}
+       ORDER BY np.created_at DESC, np.post_id DESC
        LIMIT $${params.length}`,
       params
     );
@@ -83,7 +92,9 @@ newsRoutes.get("/news", async (c) => {
       ? `${new Date(last.created_at as string).toISOString()}|${last.post_id}`
       : null;
     const payload = { posts, nextCursor, hasMore };
-    await redisSetJson(cacheKey, payload, 45);
+    if (!reporterUid) {
+      await redisSetJson(cacheKey, payload, 45);
+    }
     return c.json(payload);
   }
 
@@ -92,22 +103,28 @@ newsRoutes.get("/news", async (c) => {
   const cursorId = sepIdx > 0 ? cursor.slice(sepIdx + 1) : "";
 
   const params: unknown[] = [];
-  let whereClause = "WHERE expire_at > NOW() AND COALESCE(is_public_feed, TRUE) = TRUE";
+  let whereClause = "WHERE np.expire_at > NOW() AND COALESCE(np.is_public_feed, TRUE) = TRUE";
   if (mandal !== "All") {
     params.push(mandal);
-    whereClause += ` AND mandal = $${params.length}`;
+    whereClause += ` AND np.mandal = $${params.length}`;
+  }
+  if (reporterUid) {
+    params.push(reporterUid);
+    whereClause += ` AND np.reporter_uid = $${params.length}`;
   }
   params.push(cursorTs);
   const tsIdx = params.length;
   params.push(cursorId);
   const idIdx = params.length;
-  whereClause += ` AND (created_at, post_id) < ($${tsIdx}::timestamptz, $${idIdx}::text)`;
+  whereClause += ` AND (np.created_at, np.post_id) < ($${tsIdx}::timestamptz, $${idIdx}::text)`;
   params.push(limit + 1);
 
   const { rows } = await pool.query(
-    `SELECT post_id, headline, sub_heading, body_text, image_url, district, mandal, reporter_name, reporter_phone, template, brand_name, is_public_feed, views_count, created_at, expire_at
-     FROM news_posts ${whereClause}
-     ORDER BY created_at DESC, post_id DESC
+    `SELECT np.post_id, np.reporter_uid, np.headline, np.sub_heading, np.body_text, np.image_url, np.district, np.mandal, np.reporter_name, np.reporter_phone, u.photo_url AS reporter_photo_url, np.template, np.brand_name, np.is_public_feed, np.views_count, np.created_at, np.expire_at
+     FROM news_posts np
+     LEFT JOIN users u ON u.uid = np.reporter_uid
+     ${whereClause}
+     ORDER BY np.created_at DESC, np.post_id DESC
      LIMIT $${params.length}`,
     params
   );
@@ -127,8 +144,10 @@ newsRoutes.get("/news/:postId", async (c) => {
   const postId = c.req.param("postId") || "";
   if (!postId) return c.json({ error: "Invalid postId" }, 400);
   const { rows } = await pool.query(
-    `SELECT post_id, headline, sub_heading, body_text, image_url, district, mandal, reporter_name, reporter_phone, template, brand_name, is_public_feed, views_count, created_at, expire_at
-     FROM news_posts WHERE post_id = $1 AND expire_at > NOW() LIMIT 1`,
+    `SELECT np.post_id, np.reporter_uid, np.headline, np.sub_heading, np.body_text, np.image_url, np.district, np.mandal, np.reporter_name, np.reporter_phone, u.photo_url AS reporter_photo_url, np.template, np.brand_name, np.is_public_feed, np.views_count, np.created_at, np.expire_at
+     FROM news_posts np
+     LEFT JOIN users u ON u.uid = np.reporter_uid
+     WHERE np.post_id = $1 AND np.expire_at > NOW() LIMIT 1`,
     [postId]
   );
   if (rows.length === 0) return c.json({ error: "Post not found" }, 404);

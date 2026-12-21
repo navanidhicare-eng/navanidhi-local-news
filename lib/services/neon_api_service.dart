@@ -68,6 +68,7 @@ class NeonApiService {
   NewsPost _newsFromJson(Map<String, dynamic> json) {
     return NewsPost(
       postId: (json['postId'] as String?) ?? '',
+      reporterUid: (json['reporterUid'] as String?) ?? '',
       headline: (json['headline'] as String?) ?? '',
       subHeading: (json['subHeading'] as String?) ?? '',
       bodyText: (json['bodyText'] as String?) ?? '',
@@ -76,6 +77,7 @@ class NeonApiService {
       mandal: (json['mandal'] as String?) ?? '',
       reporterName: (json['reporterName'] as String?) ?? '',
       reporterPhone: (json['reporterPhone'] as String?) ?? '',
+      reporterPhotoUrl: (json['reporterPhotoUrl'] as String?) ?? '',
       template: (json['template'] as String?) ?? 'paperCut',
       brandName: (json['brandName'] as String?) ?? '',
       isPublicFeed: (json['isPublicFeed'] as bool?) ?? true,
@@ -244,7 +246,31 @@ class NeonApiService {
     required String customerEmail,
     required String customerPhone,
     String? customerId,
+    Map<String, dynamic>? registration,
+    Uint8List? livePhotoBytes,
+    Uint8List? aadharFrontBytes,
+    Uint8List? aadharBackBytes,
   }) async {
+    Map<String, dynamic>? regPayload = registration == null
+        ? null
+        : Map<String, dynamic>.from(registration);
+    if (regPayload != null) {
+      final uploads = await Future.wait<String>([
+        livePhotoBytes != null
+            ? _uploadImageToR2(rawBytes: livePhotoBytes, scope: 'kyc', withAuth: false)
+            : Future.value((regPayload['photoUrl'] as String?) ?? ''),
+        aadharFrontBytes != null
+            ? _uploadImageToR2(rawBytes: aadharFrontBytes, scope: 'kyc', withAuth: false)
+            : Future.value((regPayload['aadharFrontUrl'] as String?) ?? ''),
+        aadharBackBytes != null
+            ? _uploadImageToR2(rawBytes: aadharBackBytes, scope: 'kyc', withAuth: false)
+            : Future.value((regPayload['aadharBackUrl'] as String?) ?? ''),
+      ]);
+      regPayload['photoUrl'] = uploads[0];
+      regPayload['aadharFrontUrl'] = uploads[1];
+      regPayload['aadharBackUrl'] = uploads[2];
+    }
+
     final res = await http.post(
       Uri.parse('$baseUrl/payments/create-order'),
       headers: _headers(),
@@ -257,6 +283,7 @@ class NeonApiService {
         'customerEmail': customerEmail,
         'customerPhone': customerPhone,
         'customerId': ?customerId,
+        'registration': ?regPayload,
       }),
     );
     return _decodeOrThrow(res);
@@ -345,6 +372,7 @@ class NeonApiService {
 
   Future<NewsPageResult> fetchNewsPage({
     String mandal = AppConstants.allMandals,
+    String? reporterUid,
     String? cursor,
     int limit = 10,
   }) async {
@@ -352,6 +380,9 @@ class NeonApiService {
       'mandal': mandal,
       'limit': limit.toString(),
     };
+    if (reporterUid != null && reporterUid.isNotEmpty) {
+      qp['reporterUid'] = reporterUid;
+    }
     if (cursor != null && cursor.isNotEmpty) {
       qp['cursor'] = cursor;
     }

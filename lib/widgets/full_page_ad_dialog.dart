@@ -38,7 +38,7 @@ class FullPageAdCard extends StatelessWidget {
                 width: double.infinity,
                 child: SmartNetworkImage(
                   imageUrl: ad.imageUrl,
-                  fit: BoxFit.cover,
+                  fit: BoxFit.contain,
                 ),
               ),
             ),

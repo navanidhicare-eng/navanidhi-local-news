@@ -93,6 +93,9 @@ class _AuthGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AppAuthProvider>();
+    if (auth.isInitializing) {
+      return const _SplashLoadingScreen();
+    }
     if (!auth.isAuthenticated) {
       return const LoginScreen();
     }
@@ -109,6 +112,62 @@ class _AuthGate extends StatelessWidget {
       );
     }
     return MainShell(isDemoMode: isDemoMode);
+  }
+}
+
+class _SplashLoadingScreen extends StatelessWidget {
+  const _SplashLoadingScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = EditorialPalette.of(context);
+    return Scaffold(
+      backgroundColor: p.surface,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 84,
+              height: 84,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: p.card,
+                border: Border.all(
+                  color: EditorialColors.pressGold,
+                  width: 2,
+                ),
+              ),
+              child: ClipOval(
+                child: Image.asset(
+                  'assets/images/app_logo.jpg',
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'నవనిధి లోకల్ న్యూస్',
+              style: GoogleFonts.notoSansTelugu(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: p.onSurface,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: EditorialColors.breakingCrimson,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

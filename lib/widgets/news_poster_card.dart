@@ -267,9 +267,10 @@ class NewsPosterCard extends StatelessWidget {
             Text.rich(
               TextSpan(
                 style: (bodyStyle ?? const TextStyle()).copyWith(
-                  color: const Color(0xFF1F2937),
-                  fontSize: 13,
-                  height: 1.5,
+                  color: const Color(0xFF111827),
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                  height: 1.55,
                 ),
                 children: [
                   TextSpan(
@@ -489,9 +490,10 @@ class NewsPosterCard extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: bodyStyle ??
                         const TextStyle(
-                          fontSize: 12.5,
-                          color: Colors.black87,
-                          height: 1.45,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF111827),
+                          height: 1.55,
                         ),
                   ),
                 ),

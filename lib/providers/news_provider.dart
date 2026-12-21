@@ -9,6 +9,7 @@ class NewsProvider extends ChangeNotifier {
   final bool isDemoMode;
 
   String _selectedMandal = AppConstants.allMandals;
+  String? _reporterUidFilter;
   List<NewsPost> _demoAllPosts = [];
   List<NewsPost> _posts = [];
   String? _nextCursor;
@@ -35,6 +36,8 @@ class NewsProvider extends ChangeNotifier {
 
   bool get isNeonMode => _neonApi != null;
   String get selectedMandal => _selectedMandal;
+  bool get isMyPostsOnly =>
+      _reporterUidFilter != null && _reporterUidFilter!.isNotEmpty;
   List<NewsPost> get posts => _posts;
   bool get hasMore => _hasMore;
   bool get isLoading => _isLoading;
@@ -81,7 +84,9 @@ class NewsProvider extends ChangeNotifier {
       final notExpired = post.expireAt.isAfter(now);
       final matchesMandal = _selectedMandal == AppConstants.allMandals ||
           post.mandal == _selectedMandal;
-      return notExpired && matchesMandal;
+      final matchesReporter = !isMyPostsOnly ||
+          post.reporterUid == _reporterUidFilter;
+      return notExpired && matchesMandal && matchesReporter;
     }).toList();
   }
 
@@ -93,6 +98,7 @@ class NewsProvider extends ChangeNotifier {
     try {
       final page = await _neonApi!.fetchNewsPage(
         mandal: _selectedMandal,
+        reporterUid: _reporterUidFilter,
         limit: 10,
       );
       _posts = page.posts;
@@ -115,6 +121,7 @@ class NewsProvider extends ChangeNotifier {
     try {
       final page = await _neonApi!.fetchNewsPage(
         mandal: _selectedMandal,
+        reporterUid: _reporterUidFilter,
         cursor: _nextCursor,
         limit: 10,
       );
@@ -139,6 +146,17 @@ class NewsProvider extends ChangeNotifier {
   Future<void> recordView(String postId) async {
     if (!isNeonMode || postId.isEmpty) return;
     await _neonApi!.incrementNewsView(postId).catchError((_) => null);
+  }
+
+  void toggleMyPosts(String? reporterUid) {
+    if (reporterUid == null || reporterUid.isEmpty) return;
+    _reporterUidFilter = isMyPostsOnly ? null : reporterUid;
+    if (isDemoMode) {
+      _applyDemoFilter();
+      notifyListeners();
+    } else if (isNeonMode) {
+      refreshNews();
+    }
   }
 
   void selectMandal(String mandal) {

@@ -21,12 +21,13 @@ export async function getInitialFeedData() {
 
   const [newsRes, adsRes, locRes] = await Promise.all([
     pool.query(
-      `SELECT post_id, headline, sub_heading, body_text, image_url, district, mandal,
-              reporter_name, reporter_phone, template, brand_name, is_public_feed,
-              views_count, created_at, expire_at
-       FROM news_posts
-       WHERE expire_at > NOW() AND COALESCE(is_public_feed, TRUE) = TRUE
-       ORDER BY created_at DESC, post_id DESC
+      `SELECT np.post_id, np.reporter_uid, np.headline, np.sub_heading, np.body_text, np.image_url, np.district, np.mandal,
+              np.reporter_name, np.reporter_phone, u.photo_url AS reporter_photo_url, np.template, np.brand_name, np.is_public_feed,
+              np.views_count, np.created_at, np.expire_at
+       FROM news_posts np
+       LEFT JOIN users u ON u.uid = np.reporter_uid
+       WHERE np.expire_at > NOW() AND COALESCE(np.is_public_feed, TRUE) = TRUE
+       ORDER BY np.created_at DESC, np.post_id DESC
        LIMIT 11`
     ),
     pool.query(
@@ -66,11 +67,12 @@ export async function getPostById(postId: string): Promise<WebNewsPost | null> {
   if (cached) return cached;
 
   const { rows } = await pool.query(
-    `SELECT post_id, headline, sub_heading, body_text, image_url, district, mandal,
-            reporter_name, reporter_phone, template, brand_name, is_public_feed,
-            views_count, created_at, expire_at
-     FROM news_posts
-     WHERE post_id = $1 AND expire_at > NOW()
+    `SELECT np.post_id, np.reporter_uid, np.headline, np.sub_heading, np.body_text, np.image_url, np.district, np.mandal,
+            np.reporter_name, np.reporter_phone, u.photo_url AS reporter_photo_url, np.template, np.brand_name, np.is_public_feed,
+            np.views_count, np.created_at, np.expire_at
+     FROM news_posts np
+     LEFT JOIN users u ON u.uid = np.reporter_uid
+     WHERE np.post_id = $1 AND np.expire_at > NOW()
      LIMIT 1`,
     [postId]
   );

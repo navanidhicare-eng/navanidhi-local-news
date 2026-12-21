@@ -77,6 +77,7 @@ class NewsCard extends StatelessWidget {
                 mandal: post.mandal,
                 reporterName: post.reporterName,
                 reporterPhone: post.reporterPhone,
+                reporterPhotoUrl: post.reporterPhotoUrl,
                 template: template,
                 brandName: post.displayBrand,
               ),

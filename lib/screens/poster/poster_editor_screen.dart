@@ -714,9 +714,10 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
 
     final bodyStyle = GoogleFonts.getFont(
       _selectedFont,
-      fontSize: 12.5,
-      color: Colors.black87,
-      height: 1.45,
+      fontSize: 15,
+      fontWeight: FontWeight.w500,
+      color: const Color(0xFF111827),
+      height: 1.55,
     );
 
     return Scaffold(

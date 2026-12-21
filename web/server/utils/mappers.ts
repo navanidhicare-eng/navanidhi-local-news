@@ -33,6 +33,7 @@ export function mapUserRow(row: Record<string, unknown>, resolvePrivate = false)
 export function mapNewsRow(row: Record<string, unknown>) {
   return {
     postId: row.post_id,
+    reporterUid: row.reporter_uid || "",
     headline: row.headline,
     subHeading: row.sub_heading || "",
     bodyText: row.body_text,
@@ -41,6 +42,7 @@ export function mapNewsRow(row: Record<string, unknown>) {
     mandal: row.mandal,
     reporterName: row.reporter_name,
     reporterPhone: row.reporter_phone,
+    reporterPhotoUrl: resolvePrivateMediaUrl(String(row.reporter_photo_url || "")),
     template: row.template || "paperCut",
     brandName: row.brand_name || "",
     isPublicFeed: row.is_public_feed !== false,

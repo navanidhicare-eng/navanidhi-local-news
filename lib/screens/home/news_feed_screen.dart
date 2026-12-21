@@ -10,6 +10,7 @@ import '../../core/utils/screen_security.dart';
 import '../../models/ad_model.dart';
 import '../../models/news_post.dart';
 import '../../providers/ads_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
 import '../../providers/news_provider.dart';
 import '../../providers/theme_provider.dart';
@@ -58,6 +59,8 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
   @override
   Widget build(BuildContext context) {
     final p = EditorialPalette.of(context);
+    final auth = context.watch<AppAuthProvider>();
+    final user = auth.userProfile;
     final newsProvider = context.watch<NewsProvider>();
     final adsProvider = context.watch<AdsProvider>();
     final locationProvider = context.watch<LocationProvider>();
@@ -117,6 +120,24 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
           ],
         ),
         actions: [
+          if (user != null && !user.isPosterMaker)
+            IconButton(
+              tooltip: newsProvider.isMyPostsOnly
+                  ? 'అన్ని వార్తలు చూడండి (All News)'
+                  : 'నా వార్తలు మాత్రమే (My Posts)',
+              icon: Icon(
+                newsProvider.isMyPostsOnly
+                    ? Icons.person_pin_rounded
+                    : Icons.person_pin_outlined,
+                color: newsProvider.isMyPostsOnly
+                    ? EditorialColors.breakingCrimson
+                    : p.onSurface,
+              ),
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                newsProvider.toggleMyPosts(user.uid);
+              },
+            ),
           IconButton(
             tooltip: 'Text Size (${(themeProvider.readerFontScale * 100).round()}%)',
             icon: Icon(Icons.text_fields_rounded, color: p.onSurface),
@@ -278,7 +299,9 @@ class _NewsFeedScreenState extends State<NewsFeedScreen> {
                                     const SizedBox(height: 12),
                                     Center(
                                       child: Text(
-                                        'ఈ మండలంలో ప్రస్తుతం వార్తలు లేవు.',
+                                        newsProvider.isMyPostsOnly
+                                            ? 'మీరు ఇంకా వార్తలు పోస్ట్ చేయలేదు.'
+                                            : 'ఈ మండలంలో ప్రస్తుతం వార్తలు లేవు.',
                                         style: GoogleFonts.notoSansTelugu(
                                           fontSize: 16,
                                           fontWeight: FontWeight.w600,

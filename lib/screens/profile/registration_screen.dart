@@ -170,6 +170,26 @@ class _RegistrationScreenState extends State<RegistrationScreen>
         customerName: _nameController.text.trim(),
         customerEmail: _emailController.text.trim(),
         customerPhone: _phoneController.text.trim(),
+        registration: {
+          'email': _emailController.text.trim(),
+          'password': _passwordController.text,
+          'name': _nameController.text.trim(),
+          'designation': _designationController.text.trim().isEmpty
+              ? (_accountType == 'poster_maker'
+                  ? 'Poster Maker'
+                  : 'News Reporter')
+              : _designationController.text.trim(),
+          'phone': _phoneController.text.trim(),
+          'district': district,
+          'mandal': mandal,
+          'customBrandName': _accountType == 'poster_maker'
+              ? _customBrandController.text.trim()
+              : '',
+          'termsVersion': 'v1.0',
+        },
+        livePhotoBytes: _accountType == 'reporter' ? _livePhotoBytes : null,
+        aadharFrontBytes: _accountType == 'reporter' ? _aadharFrontBytes : null,
+        aadharBackBytes: _accountType == 'reporter' ? _aadharBackBytes : null,
       );
       final orderId = order['orderId'] as String?;
       final checkoutUrl = order['checkoutUrl'] as String?;
@@ -1058,7 +1078,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                                       ),
                                     ),
                                     Text(
-                                      'సొంత పేరు & షేర్ లింక్',
+                                      'సొంత పేరు & పోస్టర్ డౌన్‌లోడ్',
                                       style: GoogleFonts.notoSansTelugu(
                                         fontSize: 11,
                                         color: p.onSurfaceVariant,

@@ -2,6 +2,7 @@ import 'user_model.dart';
 
 class NewsPost {
   final String postId;
+  final String reporterUid;
   final String headline;
   final String subHeading;
   final String bodyText;
@@ -10,6 +11,7 @@ class NewsPost {
   final String mandal;
   final String reporterName;
   final String reporterPhone;
+  final String reporterPhotoUrl;
   final String template;
   final String brandName;
   final bool isPublicFeed;
@@ -19,6 +21,7 @@ class NewsPost {
 
   const NewsPost({
     required this.postId,
+    this.reporterUid = '',
     required this.headline,
     this.subHeading = '',
     required this.bodyText,
@@ -27,6 +30,7 @@ class NewsPost {
     required this.mandal,
     required this.reporterName,
     required this.reporterPhone,
+    this.reporterPhotoUrl = '',
     this.template = 'paperCut',
     this.brandName = '',
     this.isPublicFeed = true,
@@ -45,6 +49,7 @@ class NewsPost {
 
     return NewsPost(
       postId: (map['postId'] as String?) ?? docId ?? '',
+      reporterUid: (map['reporterUid'] as String?) ?? '',
       headline: (map['headline'] as String?) ?? '',
       subHeading: (map['subHeading'] as String?) ?? '',
       bodyText: (map['bodyText'] as String?) ?? '',
@@ -53,6 +58,7 @@ class NewsPost {
       mandal: (map['mandal'] as String?) ?? '',
       reporterName: (map['reporterName'] as String?) ?? '',
       reporterPhone: (map['reporterPhone'] as String?) ?? '',
+      reporterPhotoUrl: (map['reporterPhotoUrl'] as String?) ?? '',
       template: (map['template'] as String?) ?? 'paperCut',
       brandName: (map['brandName'] as String?) ?? '',
       isPublicFeed: (map['isPublicFeed'] as bool?) ?? true,

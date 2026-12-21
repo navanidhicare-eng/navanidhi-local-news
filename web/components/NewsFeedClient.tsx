@@ -13,6 +13,7 @@ export interface WebNewsPost {
   mandal: string;
   reporterName: string;
   reporterPhone: string;
+  reporterPhotoUrl?: string;
   template: string;
   brandName: string;
   isPublicFeed: boolean;
@@ -290,13 +291,26 @@ export default function NewsFeedClient({
               )}
 
               <div className="pt-3 border-t border-[#e7e2d8] flex items-center justify-between gap-2 flex-wrap">
-                <div className="text-xs">
-                  <div className="font-bold">{highlightedPost.reporterName} • రిపోర్టర్</div>
-                  {highlightedPost.reporterPhone && (
-                    <div className="font-mono text-[#57534e]">
-                      {highlightedPost.reporterPhone}
-                    </div>
+                <div className="flex items-center gap-2.5 text-xs">
+                  {highlightedPost.reporterPhotoUrl ? (
+                    <img
+                      src={highlightedPost.reporterPhotoUrl}
+                      alt={highlightedPost.reporterName}
+                      className="w-9 h-9 rounded-full object-cover border border-[#b45309]/50 shrink-0"
+                    />
+                  ) : (
+                    <span className="w-9 h-9 rounded-full bg-[#1f2937] text-white font-bold flex items-center justify-center shrink-0">
+                      {(highlightedPost.reporterName || "R").slice(0, 1).toUpperCase()}
+                    </span>
                   )}
+                  <div>
+                    <div className="font-bold">{highlightedPost.reporterName} • రిపోర్టర్</div>
+                    {highlightedPost.reporterPhone && (
+                      <div className="font-mono text-[#57534e]">
+                        {highlightedPost.reporterPhone}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -364,8 +378,21 @@ export default function NewsFeedClient({
                       </div>
                     </Link>
                     <div className="pt-2 border-t border-[#e7e2d8] flex items-center justify-between text-xs">
-                      <span className="text-[#57534e]">
-                        రిపోర్టర్: <strong className="text-[#141413]">{post.reporterName}</strong>
+                      <span className="inline-flex items-center gap-2 text-[#57534e] min-w-0">
+                        {post.reporterPhotoUrl ? (
+                          <img
+                            src={post.reporterPhotoUrl}
+                            alt={post.reporterName}
+                            className="w-6 h-6 rounded-full object-cover border border-[#b45309]/40 shrink-0"
+                          />
+                        ) : (
+                          <span className="w-6 h-6 rounded-full bg-[#1f2937] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                            {(post.reporterName || "R").slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                        <span className="truncate">
+                          రిపోర్టర్: <strong className="text-[#141413]">{post.reporterName}</strong>
+                        </span>
                       </span>
                       <div className="flex items-center gap-2">
                         <Link
