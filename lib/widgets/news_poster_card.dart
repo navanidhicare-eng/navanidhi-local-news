@@ -48,6 +48,7 @@ class NewsPosterCard extends StatelessWidget {
   final Alignment photo2Alignment;
   final ValueChanged<Offset>? onDragPhoto1;
   final ValueChanged<Offset>? onDragPhoto2;
+  final ValueChanged<bool>? onDragStateChanged;
 
   const NewsPosterCard({
     super.key,
@@ -74,6 +75,7 @@ class NewsPosterCard extends StatelessWidget {
     this.photo2Alignment = Alignment.center,
     this.onDragPhoto1,
     this.onDragPhoto2,
+    this.onDragStateChanged,
   });
 
   Widget _buildSinglePhoto({
@@ -91,10 +93,15 @@ class NewsPosterCard extends StatelessWidget {
         alignment: alignment,
       );
       if (onDrag == null) return img;
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onPanUpdate: (details) => onDrag(details.delta),
-        child: img,
+      return Listener(
+        onPointerDown: (_) => onDragStateChanged?.call(true),
+        onPointerUp: (_) => onDragStateChanged?.call(false),
+        onPointerCancel: (_) => onDragStateChanged?.call(false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanUpdate: (details) => onDrag(details.delta),
+          child: img,
+        ),
       );
     }
     if (url != null && url.isNotEmpty) {

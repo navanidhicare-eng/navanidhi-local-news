@@ -43,6 +43,7 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
   PosterPhotoLayout _photoLayout = PosterPhotoLayout.single;
   Alignment _photo1Alignment = Alignment.center;
   Alignment _photo2Alignment = Alignment.center;
+  bool _isDraggingPhoto = false;
   String _selectedFont = AppConstants.teluguFonts.first;
   PosterTemplate _selectedTemplate = PosterTemplate.paperCut;
   String? _selectedDistrict;
@@ -962,6 +963,9 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: SingleChildScrollView(
+            physics: _isDraggingPhoto
+                ? const NeverScrollableScrollPhysics()
+                : null,
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1075,6 +1079,11 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                         _photo2Alignment =
                             _adjustAlignment(_photo2Alignment, delta);
                       }),
+                      onDragStateChanged: (dragging) {
+                        if (_isDraggingPhoto != dragging) {
+                          setState(() => _isDraggingPhoto = dragging);
+                        }
+                      },
                       district: activeDistrict,
                       mandal: activeMandal,
                       reporterName: user?.name ?? 'Reporter Name',

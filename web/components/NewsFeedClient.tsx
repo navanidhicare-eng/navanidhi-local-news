@@ -358,7 +358,7 @@ export default function NewsFeedClient({
                         <img
                           src={post.imageUrl}
                           alt={post.headline}
-                          className="w-28 h-20 sm:w-36 sm:h-24 rounded-lg object-contain shrink-0 bg-[#f4efe6]"
+                          className="w-28 sm:w-36 h-auto max-h-36 rounded-lg shrink-0"
                         />
                       )}
                       <div className="flex-1 min-w-0">
