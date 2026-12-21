@@ -207,12 +207,6 @@ export default function NewsFeedClient({
               నవనిధి లోకల్ న్యూస్ • స్థానిక వార్తల వేదిక
             </span>
           </Link>
-          <Link
-            href="/admin"
-            className="px-3 py-1.5 rounded-full bg-[#b45309] text-white text-xs font-bold shrink-0 hover:opacity-95"
-          >
-            Admin
-          </Link>
         </div>
       </header>
 
