@@ -98,7 +98,8 @@ jobs:
       - name: Build Signed Universal Phone APK (arm64 + arm32)
         run: |
           flutter build apk --release \
-            --dart-define=PUBLIC_WEB_URL=${{ vars.PUBLIC_WEB_URL || 'https://news.navanidhi.org' }}
+            --dart-define=PUBLIC_WEB_URL=${{ vars.PUBLIC_WEB_URL || 'https://news.navanidhi.org' }} \
+            --dart-define=APP_BUILD_NUMBER=${{ steps.ver.outputs.build }}
           cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/navanidhi-news.apk
 
       - name: Publish Signed APK to GitHub Release
