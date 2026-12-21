@@ -54,12 +54,20 @@ function AdCard({ ad }: { ad: WebAd }) {
           {ad.title || "Sponsored"}
         </span>
       </div>
-      <div className="relative w-full aspect-[16/8] bg-[#f4efe6]">
+      <div
+        className={`relative w-full bg-[#f4efe6] ${
+          ad.adType === "fullpage" ? "" : "aspect-[16/8]"
+        }`}
+      >
         {images[slide] && (
           <img
             src={images[slide]}
             alt={ad.title || "Advertisement"}
-            className="w-full h-full object-cover"
+            className={
+              ad.adType === "fullpage"
+                ? "w-full h-auto max-h-[85vh] object-contain mx-auto"
+                : "w-full h-full object-cover"
+            }
           />
         )}
         {images.length > 1 && (
