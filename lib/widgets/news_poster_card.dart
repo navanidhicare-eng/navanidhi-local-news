@@ -356,7 +356,7 @@ class NewsPosterCard extends StatelessWidget {
                   ),
                 ],
               ),
-              textAlign: TextAlign.justify,
+              textAlign: TextAlign.start,
             ),
             const SizedBox(height: 10),
             Container(height: 1, color: Colors.black38),
