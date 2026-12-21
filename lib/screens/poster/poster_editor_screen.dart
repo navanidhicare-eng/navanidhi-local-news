@@ -24,7 +24,9 @@ import '../../widgets/news_card.dart';
 import '../../widgets/news_poster_card.dart';
 
 class PosterEditorScreen extends StatefulWidget {
-  const PosterEditorScreen({super.key});
+  final VoidCallback? onGoToProfile;
+
+  const PosterEditorScreen({super.key, this.onGoToProfile});
 
   @override
   State<PosterEditorScreen> createState() => _PosterEditorScreenState();
@@ -681,9 +683,151 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final p = EditorialPalette.of(context);
-    final user = context.watch<AppAuthProvider>().userProfile;
+    final auth = context.watch<AppAuthProvider>();
+    final user = auth.userProfile;
     final newsProvider = context.watch<NewsProvider>();
     final locationProvider = context.watch<LocationProvider>();
+
+    if (user != null && !user.isAdmin && !user.hasActiveSubscription) {
+      return Scaffold(
+        backgroundColor: p.surface,
+        appBar: FrostedAppBar(
+          title: Row(
+            children: [
+              const Icon(
+                Icons.lock_outline_rounded,
+                size: 18,
+                color: EditorialColors.breakingCrimson,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Poster Studio',
+                style: GoogleFonts.outfit(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: p.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: p.card,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: EditorialColors.breakingCrimson.withValues(alpha: 0.45),
+                    width: 1.5,
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        color: EditorialColors.breakingCrimsonTint,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: EditorialColors.breakingCrimson,
+                          width: 2,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.lock_clock_rounded,
+                        size: 34,
+                        color: EditorialColors.breakingCrimson,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'మీ ప్లాన్ గడువు ముగిసింది!',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.notoSansTelugu(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: p.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'కొత్త వార్తలు పోస్ట్ చేయడానికి లేదా పోస్టర్లు తయారు చేయడానికి దయచేసి మీ సబ్‌స్క్రిప్షన్‌ను Renew చేయండి.',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.notoSansTelugu(
+                        fontSize: 13.5,
+                        color: p.onSurfaceVariant,
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    if (widget.onGoToProfile != null)
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton.icon(
+                          onPressed: widget.onGoToProfile,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: EditorialColors.breakingCrimson,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: const Icon(Icons.payment_rounded, size: 18),
+                          label: Text(
+                            'Renew Subscription (Profile)',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton.icon(
+                        onPressed: auth.isLoading ? null : auth.refreshProfile,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: p.onSurface,
+                          side: BorderSide(color: p.outlineVariant),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: auth.isLoading
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.refresh_rounded, size: 18),
+                        label: Text(
+                          'Refresh Status',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     final isLockedLocation = user != null &&
         !user.isAdmin &&

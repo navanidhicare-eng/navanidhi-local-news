@@ -461,8 +461,23 @@ class _MainShellState extends State<MainShell> {
     // Admin lands on Menu tab (Manage Ads & Locations); Reporter lands on Poster tab.
     final isAdmin = context.read<AppAuthProvider>().isAdmin;
     _currentIndex = isAdmin ? 4 : 1;
-    if (!kIsWeb && !widget.isDemoMode) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _checkForOtaUpdate());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _syncScreenSecurity(_currentIndex);
+      if (!kIsWeb && !widget.isDemoMode) {
+        _checkForOtaUpdate();
+      }
+    });
+  }
+
+  void _syncScreenSecurity(int index) {
+    final user = context.read<AppAuthProvider>().userProfile;
+    final allowCapture =
+        index == 1 && (user == null || user.isAdmin || user.hasActiveSubscription);
+    if (allowCapture) {
+      ScreenSecurity.disableSecureScreen();
+    } else {
+      ScreenSecurity.enableSecureScreen();
     }
   }
 
@@ -491,12 +506,14 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
-  static const List<Widget> _screens = [
-    NewsFeedScreen(),
-    PosterEditorScreen(),
-    _VideoPlaceholderScreen(),
-    ProfileScreen(),
-    MenuScreen(),
+  late final List<Widget> _screens = [
+    const NewsFeedScreen(),
+    PosterEditorScreen(
+      onGoToProfile: () => setState(() => _currentIndex = 3),
+    ),
+    const _VideoPlaceholderScreen(),
+    const ProfileScreen(),
+    const MenuScreen(),
   ];
 
   @override
@@ -510,11 +527,7 @@ class _MainShellState extends State<MainShell> {
         currentIndex: _currentIndex,
         onTap: (index) {
           setState(() => _currentIndex = index);
-          if (index == 0) {
-            ScreenSecurity.enableSecureScreen();
-          } else if (index == 1) {
-            ScreenSecurity.disableSecureScreen();
-          }
+          _syncScreenSecurity(index);
         },
       ),
     );
