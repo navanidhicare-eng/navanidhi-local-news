@@ -469,6 +469,32 @@ adminRoutes.patch("/admin/reporters/:uid/subscription", async (c) => {
   return c.json({ reporter: mapUserRow(rows[0], true) });
 });
 
+adminRoutes.patch("/admin/reporters/:uid/photo", async (c) => {
+  const adminUid = await requireAdmin(c.req.header("Authorization"));
+  if (!adminUid) return c.json({ error: "Admin access required" }, 403);
+
+  const uid = c.req.param("uid");
+  const body = await c.req.json<{ photoUrl?: string }>().catch(() => null);
+  const photoUrl = (body?.photoUrl || "").trim();
+  if (!photoUrl || (!photoUrl.startsWith("https://") && !photoUrl.startsWith("r2://"))) {
+    return c.json({ error: "Valid photoUrl is required" }, 400);
+  }
+
+  const { rows } = await pool.query(
+    `UPDATE users
+     SET photo_url = $1
+     WHERE uid = $2 AND role = 'reporter'
+     RETURNING uid, email, name, designation, phone, photo_url, district, mandal, role,
+               is_subscribed, subscription_expiry, aadhar_front_url, aadhar_back_url,
+               payment_proof_url, payment_plan, approval_status, created_at, terms_accepted_at, terms_version,
+               account_type, custom_brand_name`,
+    [photoUrl, uid]
+  );
+  if (rows.length === 0) return c.json({ error: "Reporter not found" }, 404);
+  await redisBumpVersion("ver:news");
+  return c.json({ reporter: mapUserRow(rows[0], true) });
+});
+
 adminRoutes.put("/admin/app-version", async (c) => {
   if (!(await isAuthorizedCleanup(c.req.header("Authorization")))) {
     return c.json({ error: "Unauthorized" }, 403);

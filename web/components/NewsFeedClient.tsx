@@ -267,11 +267,11 @@ export default function NewsFeedClient({
               </div>
 
               {highlightedPost.imageUrl && (
-                <div className="aspect-video w-full rounded-lg overflow-hidden bg-[#f4efe6]">
+                <div className="w-full rounded-lg overflow-hidden bg-[#f4efe6]">
                   <img
                     src={highlightedPost.imageUrl}
                     alt={highlightedPost.headline}
-                    className="w-full h-full object-cover"
+                    className="w-full h-auto max-h-[75vh] object-contain mx-auto"
                   />
                 </div>
               )}
@@ -305,11 +305,9 @@ export default function NewsFeedClient({
                   )}
                   <div>
                     <div className="font-bold">{highlightedPost.reporterName} • రిపోర్టర్</div>
-                    {highlightedPost.reporterPhone && (
-                      <div className="font-mono text-[#57534e]">
-                        {highlightedPost.reporterPhone}
-                      </div>
-                    )}
+                    <div className="text-[11px] text-[#57534e]">
+                      {highlightedPost.mandal} • {highlightedPost.district}
+                    </div>
                   </div>
                 </div>
                 <button
@@ -360,7 +358,7 @@ export default function NewsFeedClient({
                         <img
                           src={post.imageUrl}
                           alt={post.headline}
-                          className="w-28 h-20 sm:w-36 sm:h-24 rounded-lg object-cover shrink-0 bg-[#f4efe6]"
+                          className="w-28 h-20 sm:w-36 sm:h-24 rounded-lg object-contain shrink-0 bg-[#f4efe6]"
                         />
                       )}
                       <div className="flex-1 min-w-0">

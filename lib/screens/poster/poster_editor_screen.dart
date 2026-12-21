@@ -41,6 +41,8 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
   Uint8List? _selectedImageBytes;
   Uint8List? _secondImageBytes;
   PosterPhotoLayout _photoLayout = PosterPhotoLayout.single;
+  Alignment _photo1Alignment = Alignment.center;
+  Alignment _photo2Alignment = Alignment.center;
   String _selectedFont = AppConstants.teluguFonts.first;
   PosterTemplate _selectedTemplate = PosterTemplate.paperCut;
   String? _selectedDistrict;
@@ -65,24 +67,36 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
     setState(() {
       if (isSecond) {
         _secondImageBytes = bytes;
+        _photo2Alignment = Alignment.center;
       } else {
         _selectedImageBytes = bytes;
+        _photo1Alignment = Alignment.center;
       }
     });
   }
 
+  Alignment _adjustAlignment(Alignment current, Offset delta) {
+    final nx = (current.x - delta.dx / 120).clamp(-1.0, 1.0);
+    final ny = (current.y - delta.dy / 120).clamp(-1.0, 1.0);
+    return Alignment(nx, ny);
+  }
+
   Future<Uint8List> _composePhotoBytes() async {
-    if (_photoLayout == PosterPhotoLayout.single || _secondImageBytes == null) {
+    if (_photoLayout == PosterPhotoLayout.single &&
+        _photo1Alignment == Alignment.center) {
       return _selectedImageBytes!;
     }
     final codec1 = await ui.instantiateImageCodec(_selectedImageBytes!);
     final img1 = (await codec1.getNextFrame()).image;
-    final codec2 = await ui.instantiateImageCodec(_secondImageBytes!);
-    final img2 = (await codec2.getNextFrame()).image;
+    ui.Image? img2;
+    if (_photoLayout != PosterPhotoLayout.single && _secondImageBytes != null) {
+      final codec2 = await ui.instantiateImageCodec(_secondImageBytes!);
+      img2 = (await codec2.getNextFrame()).image;
+    }
 
     const int outW = 1280;
     const int gap = 8;
-    final int outH = _photoLayout == PosterPhotoLayout.sideBySide ? 720 : 1120;
+    final int outH = _photoLayout == PosterPhotoLayout.topBottom ? 1120 : 720;
 
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
@@ -91,26 +105,20 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
       Paint()..color = const Color(0xFFFFFFFF),
     );
 
-    void drawCover(ui.Image img, Rect dst) {
+    void drawCover(ui.Image img, Rect dst, Alignment align) {
       final srcRatio = img.width / img.height;
       final dstRatio = dst.width / dst.height;
       Rect src;
       if (srcRatio > dstRatio) {
         final newW = img.height * dstRatio;
-        src = Rect.fromLTWH(
-          (img.width - newW) / 2,
-          0,
-          newW,
-          img.height.toDouble(),
-        );
+        final extraW = img.width - newW;
+        final srcX = extraW * (align.x + 1.0) / 2.0;
+        src = Rect.fromLTWH(srcX, 0, newW, img.height.toDouble());
       } else {
         final newH = img.width / dstRatio;
-        src = Rect.fromLTWH(
-          0,
-          (img.height - newH) / 2,
-          img.width.toDouble(),
-          newH,
-        );
+        final extraH = img.height - newH;
+        final srcY = extraH * (align.y + 1.0) / 2.0;
+        src = Rect.fromLTWH(0, srcY, img.width.toDouble(), newH);
       }
       canvas.drawImageRect(
         img,
@@ -120,21 +128,43 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
       );
     }
 
-    if (_photoLayout == PosterPhotoLayout.sideBySide) {
+    if (_photoLayout == PosterPhotoLayout.single || img2 == null) {
+      drawCover(
+        img1,
+        Rect.fromLTWH(0, 0, outW.toDouble(), outH.toDouble()),
+        _photo1Alignment,
+      );
+    } else if (_photoLayout == PosterPhotoLayout.sideBySide) {
       final halfW = (outW - gap) / 2;
-      drawCover(img1, Rect.fromLTWH(0, 0, halfW, outH.toDouble()));
-      drawCover(img2, Rect.fromLTWH(halfW + gap, 0, halfW, outH.toDouble()));
+      drawCover(
+        img1,
+        Rect.fromLTWH(0, 0, halfW, outH.toDouble()),
+        _photo1Alignment,
+      );
+      drawCover(
+        img2,
+        Rect.fromLTWH(halfW + gap, 0, halfW, outH.toDouble()),
+        _photo2Alignment,
+      );
     } else {
       final halfH = (outH - gap) / 2;
-      drawCover(img1, Rect.fromLTWH(0, 0, outW.toDouble(), halfH));
-      drawCover(img2, Rect.fromLTWH(0, halfH + gap, outW.toDouble(), halfH));
+      drawCover(
+        img1,
+        Rect.fromLTWH(0, 0, outW.toDouble(), halfH),
+        _photo1Alignment,
+      );
+      drawCover(
+        img2,
+        Rect.fromLTWH(0, halfH + gap, outW.toDouble(), halfH),
+        _photo2Alignment,
+      );
     }
 
     final picture = recorder.endRecording();
     final outImg = await picture.toImage(outW, outH);
     final byteData = await outImg.toByteData(format: ui.ImageByteFormat.png);
     img1.dispose();
-    img2.dispose();
+    img2?.dispose();
     outImg.dispose();
     return byteData!.buffer.asUint8List();
   }
@@ -201,9 +231,11 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
       return;
     }
 
+    final composedImageBytes = await _composePhotoBytes();
+    if (!mounted) return;
     final previewDataUrl = Uri.dataFromBytes(
-      _selectedImageBytes!,
-      mimeType: 'image/jpeg',
+      composedImageBytes,
+      mimeType: 'image/png',
     ).toString();
     final now = DateTime.now();
     final brandName = (user.isPosterMaker &&
@@ -220,6 +252,7 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
       mandal: mandal,
       reporterName: user.name,
       reporterPhone: user.phone,
+      reporterPhotoUrl: user.photoUrl,
       template: _selectedTemplate.name,
       brandName: brandName,
       isPublicFeed: !(user.isPosterMaker),
@@ -523,7 +556,6 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
       return;
     }
 
-    final composedImageBytes = await _composePhotoBytes();
     final post = await news.publishNews(
       headline: _headlineController.text,
       subHeading: _subHeadingController.text,
@@ -658,6 +690,10 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
   void _resetEditor() {
     setState(() {
       _selectedImageBytes = null;
+      _secondImageBytes = null;
+      _photoLayout = PosterPhotoLayout.single;
+      _photo1Alignment = Alignment.center;
+      _photo2Alignment = Alignment.center;
       _headlineController.clear();
       _subHeadingController.clear();
       _bodyController.clear();
@@ -996,9 +1032,23 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                 const SizedBox(height: 12),
 
                 // Live Poster Preview at the TOP for instant visual feedback
-                _fieldLabel(
-                  p,
-                  'Live Preview (${_selectedTemplate.label})',
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _fieldLabel(
+                      p,
+                      'Live Preview (${_selectedTemplate.label})',
+                    ),
+                    if (_selectedImageBytes != null)
+                      Text(
+                        'ఫోటోను డ్రాగ్ చేసి అడ్జస్ట్ చేయండి',
+                        style: GoogleFonts.notoSansTelugu(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: p.accentGoldText,
+                        ),
+                      ),
+                  ],
                 ),
                 RepaintBoundary(
                   key: _posterKey,
@@ -1015,6 +1065,16 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                       imageBytes: _selectedImageBytes,
                       secondImageBytes: _secondImageBytes,
                       photoLayout: _photoLayout,
+                      photo1Alignment: _photo1Alignment,
+                      photo2Alignment: _photo2Alignment,
+                      onDragPhoto1: (delta) => setState(() {
+                        _photo1Alignment =
+                            _adjustAlignment(_photo1Alignment, delta);
+                      }),
+                      onDragPhoto2: (delta) => setState(() {
+                        _photo2Alignment =
+                            _adjustAlignment(_photo2Alignment, delta);
+                      }),
                       district: activeDistrict,
                       mandal: activeMandal,
                       reporterName: user?.name ?? 'Reporter Name',

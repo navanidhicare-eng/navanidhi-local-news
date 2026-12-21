@@ -237,8 +237,22 @@ export default function AdminDashboardPage() {
   const [reporterQuery, setReporterQuery] = useState("");
   const [selectedReporterUid, setSelectedReporterUid] = useState<string | null>(null);
   const [subBusyUid, setSubBusyUid] = useState<string | null>(null);
+  const [photoBusyUid, setPhotoBusyUid] = useState<string | null>(null);
+  const [cropState, setCropState] = useState<{
+    uid: string;
+    objectUrl: string;
+    natW: number;
+    natH: number;
+    zoom: number;
+    offsetX: number;
+    offsetY: number;
+    dragging: boolean;
+    lastX: number;
+    lastY: number;
+  } | null>(null);
   const [customSubDays, setCustomSubDays] = useState("30");
   const [subFeedback, setSubFeedback] = useState("");
+  const [subFeedbackIsError, setSubFeedbackIsError] = useState(false);
   const [showAddReporter, setShowAddReporter] = useState(false);
   const [addName, setAddName] = useState("");
   const [addEmail, setAddEmail] = useState("");
@@ -626,33 +640,142 @@ export default function AdminDashboardPage() {
     w.document.close();
   }
 
-  async function uploadAdImage(file: File): Promise<string> {
+  async function uploadMediaBlob(
+    payload: Blob,
+    scope: "ad" | "kyc" = "ad"
+  ): Promise<string> {
     const contentType =
-      file.type && file.type.startsWith("image/") ? file.type : "image/jpeg";
+      payload.type && payload.type.startsWith("image/") ? payload.type : "image/jpeg";
     try {
       const presign = await api("/media/presign", {
         method: "POST",
-        body: JSON.stringify({ scope: "ad", contentType }),
+        body: JSON.stringify({ scope, contentType }),
       });
       const putRes = await fetch(presign.uploadUrl, {
         method: "PUT",
         headers: { "Content-Type": contentType },
-        body: file,
+        body: payload,
       });
-      if (putRes.ok && presign.publicUrl) return presign.publicUrl;
+      const refUrl = presign.storedRef || presign.publicUrl;
+      if (putRes.ok && refUrl) return refUrl;
     } catch {}
 
-    const res = await fetch("/api/media/upload?scope=ad", {
+    const res = await fetch(`/api/media/upload?scope=${scope}`, {
       method: "POST",
       headers: {
         "Content-Type": contentType,
         Authorization: `Bearer ${token}`,
       },
-      body: file,
+      body: payload,
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Ad upload failed");
-    return data.publicUrl;
+    if (!res.ok) throw new Error(data.error || "Upload failed");
+    return data.storedRef || data.publicUrl;
+  }
+
+  async function uploadAdImage(file: File): Promise<string> {
+    return uploadMediaBlob(file, "ad");
+  }
+
+  function clampCropOffsets(
+    offsetX: number,
+    offsetY: number,
+    natW: number,
+    natH: number,
+    zoom: number
+  ) {
+    const previewSize = 240;
+    const baseScale = Math.max(previewSize / natW, previewSize / natH);
+    const maxX = Math.max(0, (natW * baseScale * zoom - previewSize) / 2);
+    const maxY = Math.max(0, (natH * baseScale * zoom - previewSize) / 2);
+    return {
+      offsetX: Math.max(-maxX, Math.min(maxX, offsetX)),
+      offsetY: Math.max(-maxY, Math.min(maxY, offsetY)),
+    };
+  }
+
+  function openPhotoCropper(uid: string, file: File) {
+    const objectUrl = URL.createObjectURL(file);
+    setCropState({
+      uid,
+      objectUrl,
+      natW: 240,
+      natH: 240,
+      zoom: 1,
+      offsetX: 0,
+      offsetY: 0,
+      dragging: false,
+      lastX: 0,
+      lastY: 0,
+    });
+  }
+
+  async function saveCroppedProfilePhoto() {
+    if (!cropState) return;
+    const { uid, objectUrl, zoom, offsetX, offsetY } = cropState;
+    setPhotoBusyUid(uid);
+    setSubFeedback("");
+    setSubFeedbackIsError(false);
+    try {
+      const croppedBlob = await new Promise<Blob>((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const outSize = 512;
+          const previewSize = 240;
+          const canvas = document.createElement("canvas");
+          canvas.width = outSize;
+          canvas.height = outSize;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            reject(new Error("Canvas not supported"));
+            return;
+          }
+          ctx.fillStyle = "#111111";
+          ctx.fillRect(0, 0, outSize, outSize);
+
+          const baseScale = Math.max(outSize / img.width, outSize / img.height);
+          const scale = baseScale * zoom;
+          const drawW = img.width * scale;
+          const drawH = img.height * scale;
+          const ratio = outSize / previewSize;
+          const dx = (outSize - drawW) / 2 + offsetX * ratio;
+          const dy = (outSize - drawH) / 2 + offsetY * ratio;
+          ctx.drawImage(img, dx, dy, drawW, drawH);
+
+          canvas.toBlob(
+            (blob) => {
+              if (blob) resolve(blob);
+              else reject(new Error("Failed to export cropped image"));
+            },
+            "image/jpeg",
+            0.9
+          );
+        };
+        img.onerror = () => reject(new Error("Failed to load selected image"));
+        img.src = objectUrl;
+      });
+
+      const uploadedUrl = await uploadMediaBlob(croppedBlob, "kyc");
+      const res = await api(`/admin/reporters/${uid}/photo`, {
+        method: "PATCH",
+        body: JSON.stringify({ photoUrl: uploadedUrl }),
+      });
+      if (res?.reporter) {
+        setReporters((prev) =>
+          prev.map((item) => (item.uid === uid ? res.reporter : item))
+        );
+      }
+      URL.revokeObjectURL(objectUrl);
+      setCropState(null);
+      setSubFeedback("Profile photo updated successfully.");
+      setSubFeedbackIsError(false);
+      await loadAll(token);
+    } catch (err: unknown) {
+      setSubFeedback(err instanceof Error ? err.message : "Failed to update photo");
+      setSubFeedbackIsError(true);
+    } finally {
+      setPhotoBusyUid(null);
+    }
   }
 
   async function publishAd() {
@@ -1484,7 +1607,13 @@ export default function AdminDashboardPage() {
                           )}
                         </div>
                         {subFeedback && (
-                          <p className="text-xs text-emerald-300">{subFeedback}</p>
+                          <p
+                            className={`text-xs ${
+                              subFeedbackIsError ? "text-red-300" : "text-emerald-300"
+                            }`}
+                          >
+                            {subFeedback}
+                          </p>
                         )}
                       </div>
 
@@ -1504,7 +1633,7 @@ export default function AdminDashboardPage() {
                               <img
                                 src={url}
                                 alt={label}
-                                className="w-full h-36 object-cover rounded-lg border border-[#313131]"
+                                className="w-full h-36 object-cover object-top rounded-lg border border-[#313131]"
                               />
                             </a>
                           ))}
@@ -1550,11 +1679,199 @@ export default function AdminDashboardPage() {
                           <Icon name="fileText" className="w-3.5 h-3.5" />
                           <span>KYC &amp; Terms PDF</span>
                         </button>
+                        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-sky-700/50 text-sky-300 text-xs font-semibold transition-colors duration-300 cursor-pointer">
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            disabled={photoBusyUid === r.uid}
+                            className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = "";
+                                if (file) openPhotoCropper(r.uid, file);
+                              }}
+                          />
+                          <span>
+                            {photoBusyUid === r.uid
+                              ? "Uploading Photo..."
+                              : "Change Profile Photo"}
+                          </span>
+                        </label>
                       </div>
                     </div>
                   </div>
                 );
               })()}
+
+              {cropState && (
+                <div
+                  className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+                  onClick={() => {
+                    URL.revokeObjectURL(cropState.objectUrl);
+                    setCropState(null);
+                  }}
+                >
+                  <div
+                    className="w-full max-w-sm rounded-2xl bg-[#181818] border border-[#272727] p-5 flex flex-col gap-4 shadow-2xl"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="text-sm font-semibold text-white">
+                          Adjust Profile Photo
+                        </h4>
+                        <p className="text-xs text-neutral-400">
+                          Drag image to center head, then zoom if needed
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          URL.revokeObjectURL(cropState.objectUrl);
+                          setCropState(null);
+                        }}
+                        className="p-1.5 rounded-lg bg-[#1F1F1F] text-neutral-300 cursor-pointer"
+                      >
+                        <Icon name="x" className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div
+                      className="relative mx-auto w-[240px] h-[240px] rounded-full overflow-hidden border-2 border-amber-500/80 bg-[#111] cursor-grab active:cursor-grabbing select-none touch-none"
+                      onPointerDown={(e) => {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        setCropState((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                dragging: true,
+                                lastX: e.clientX,
+                                lastY: e.clientY,
+                              }
+                            : prev
+                        );
+                      }}
+                      onPointerMove={(e) => {
+                        if (!cropState.dragging) return;
+                        const dx = e.clientX - cropState.lastX;
+                        const dy = e.clientY - cropState.lastY;
+                        setCropState((prev) => {
+                          if (!prev) return prev;
+                          const clamped = clampCropOffsets(
+                            prev.offsetX + dx,
+                            prev.offsetY + dy,
+                            prev.natW,
+                            prev.natH,
+                            prev.zoom
+                          );
+                          return {
+                            ...prev,
+                            offsetX: clamped.offsetX,
+                            offsetY: clamped.offsetY,
+                            lastX: e.clientX,
+                            lastY: e.clientY,
+                          };
+                        });
+                      }}
+                      onPointerUp={() =>
+                        setCropState((prev) =>
+                          prev ? { ...prev, dragging: false } : prev
+                        )
+                      }
+                    >
+                      {(() => {
+                        const baseScale = Math.max(
+                          240 / cropState.natW,
+                          240 / cropState.natH
+                        );
+                        const baseW = cropState.natW * baseScale;
+                        const baseH = cropState.natH * baseScale;
+                        return (
+                          <img
+                            src={cropState.objectUrl}
+                            alt="Crop preview"
+                            draggable={false}
+                            onLoad={(e) => {
+                              const img = e.currentTarget;
+                              const natW = img.naturalWidth || 240;
+                              const natH = img.naturalHeight || 240;
+                              setCropState((prev) =>
+                                prev ? { ...prev, natW, natH } : prev
+                              );
+                            }}
+                            className="absolute max-w-none max-h-none pointer-events-none"
+                            style={{
+                              width: `${baseW}px`,
+                              height: `${baseH}px`,
+                              left: "50%",
+                              top: "50%",
+                              transform: `translate(calc(-50% + ${cropState.offsetX}px), calc(-50% + ${cropState.offsetY}px)) scale(${cropState.zoom})`,
+                              transformOrigin: "center center",
+                            }}
+                          />
+                        );
+                      })()}
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs text-neutral-400">Zoom</span>
+                      <input
+                        type="range"
+                        min={1}
+                        max={2.5}
+                        step={0.05}
+                        value={cropState.zoom}
+                        onChange={(e) => {
+                          const z = Number(e.target.value);
+                          setCropState((prev) => {
+                            if (!prev) return prev;
+                            const clamped = clampCropOffsets(
+                              prev.offsetX,
+                              prev.offsetY,
+                              prev.natW,
+                              prev.natH,
+                              z
+                            );
+                            return {
+                              ...prev,
+                              zoom: z,
+                              offsetX: clamped.offsetX,
+                              offsetY: clamped.offsetY,
+                            };
+                          });
+                        }}
+                        className="flex-1 accent-[#DC2626]"
+                      />
+                      <span className="text-xs font-mono text-neutral-300 w-10 text-right">
+                        {cropState.zoom.toFixed(1)}x
+                      </span>
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-2 border-t border-[#272727]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          URL.revokeObjectURL(cropState.objectUrl);
+                          setCropState(null);
+                        }}
+                        className="px-3.5 py-2 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-[#313131] text-xs font-semibold text-neutral-200 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={photoBusyUid === cropState.uid}
+                        onClick={saveCroppedProfilePhoto}
+                        className="px-3.5 py-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-xs font-semibold text-white cursor-pointer"
+                      >
+                        {photoBusyUid === cropState.uid
+                          ? "Uploading..."
+                          : "Save & Upload"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {showAddReporter && (
                 <div

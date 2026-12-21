@@ -44,6 +44,10 @@ class NewsPosterCard extends StatelessWidget {
   final TextStyle? bodyStyle;
   final VoidCallback? onTapEmptyPhoto;
   final VoidCallback? onTapSecondPhoto;
+  final Alignment photo1Alignment;
+  final Alignment photo2Alignment;
+  final ValueChanged<Offset>? onDragPhoto1;
+  final ValueChanged<Offset>? onDragPhoto2;
 
   const NewsPosterCard({
     super.key,
@@ -66,16 +70,32 @@ class NewsPosterCard extends StatelessWidget {
     this.bodyStyle,
     this.onTapEmptyPhoto,
     this.onTapSecondPhoto,
+    this.photo1Alignment = Alignment.center,
+    this.photo2Alignment = Alignment.center,
+    this.onDragPhoto1,
+    this.onDragPhoto2,
   });
 
   Widget _buildSinglePhoto({
     Uint8List? bytes,
     String? url,
     VoidCallback? onTap,
+    Alignment alignment = Alignment.center,
+    ValueChanged<Offset>? onDrag,
     String emptyLabel = 'ఫోటో ఎంచుకోండి (Tap Photo)',
   }) {
     if (bytes != null) {
-      return Image.memory(bytes, fit: BoxFit.cover);
+      final img = Image.memory(
+        bytes,
+        fit: BoxFit.cover,
+        alignment: alignment,
+      );
+      if (onDrag == null) return img;
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanUpdate: (details) => onDrag(details.delta),
+        child: img,
+      );
     }
     if (url != null && url.isNotEmpty) {
       return SmartNetworkImage(imageUrl: url, fit: BoxFit.cover);
@@ -113,6 +133,8 @@ class NewsPosterCard extends StatelessWidget {
                 bytes: imageBytes,
                 url: imageUrl,
                 onTap: onTapEmptyPhoto,
+                alignment: photo1Alignment,
+                onDrag: onDragPhoto1,
                 emptyLabel: 'ఫోటో 1',
               ),
             ),
@@ -121,6 +143,8 @@ class NewsPosterCard extends StatelessWidget {
               child: _buildSinglePhoto(
                 bytes: secondImageBytes,
                 onTap: onTapSecondPhoto ?? onTapEmptyPhoto,
+                alignment: photo2Alignment,
+                onDrag: onDragPhoto2,
                 emptyLabel: 'ఫోటో 2',
               ),
             ),
@@ -139,6 +163,8 @@ class NewsPosterCard extends StatelessWidget {
               bytes: imageBytes,
               url: imageUrl,
               onTap: onTapEmptyPhoto,
+              alignment: photo1Alignment,
+              onDrag: onDragPhoto1,
               emptyLabel: 'ఫోటో 1 (Top)',
             ),
           ),
@@ -148,10 +174,43 @@ class NewsPosterCard extends StatelessWidget {
             child: _buildSinglePhoto(
               bytes: secondImageBytes,
               onTap: onTapSecondPhoto ?? onTapEmptyPhoto,
+              alignment: photo2Alignment,
+              onDrag: onDragPhoto2,
               emptyLabel: 'ఫోటో 2 (Bottom)',
             ),
           ),
         ],
+      );
+    }
+
+    if (photoLayout == PosterPhotoLayout.single &&
+        imageBytes != null &&
+        photo1Alignment == Alignment.center) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 160, maxHeight: 380),
+        child: SizedBox(
+          width: double.infinity,
+          child: Image.memory(
+            imageBytes!,
+            fit: BoxFit.contain,
+          ),
+        ),
+      );
+    }
+
+    if (photoLayout == PosterPhotoLayout.single &&
+        imageBytes == null &&
+        imageUrl != null &&
+        imageUrl!.isNotEmpty) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 160, maxHeight: 380),
+        child: SizedBox(
+          width: double.infinity,
+          child: SmartNetworkImage(
+            imageUrl: imageUrl!,
+            fit: BoxFit.contain,
+          ),
+        ),
       );
     }
 
@@ -161,6 +220,8 @@ class NewsPosterCard extends StatelessWidget {
         bytes: imageBytes,
         url: imageUrl,
         onTap: onTapEmptyPhoto,
+        alignment: photo1Alignment,
+        onDrag: onDragPhoto1,
       ),
     );
   }
