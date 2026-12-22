@@ -461,6 +461,25 @@ export default function NewsFeedClient({
           )}
         </section>
       </main>
+
+      <footer className="max-w-2xl mx-auto px-4 mt-10 pt-5 border-t border-[#e7e2d8] text-center text-xs text-[#57534e] flex flex-col gap-2">
+        <div className="font-semibold text-[#141413]">
+          © {new Date().getFullYear()} నవనిధి లోకల్ న్యూస్ (Navanidhi Local News)
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-bold text-[#c62828]">
+          <Link href="/privacy" className="hover:underline">
+            Privacy Policy
+          </Link>
+          <span className="text-[#d6d3d1]">•</span>
+          <Link href="/terms" className="hover:underline">
+            Terms &amp; Conditions
+          </Link>
+          <span className="text-[#d6d3d1]">•</span>
+          <Link href="/grievance" className="hover:underline">
+            Grievance Officer &amp; Contact
+          </Link>
+        </div>
+      </footer>
     </div>
   );
 }
