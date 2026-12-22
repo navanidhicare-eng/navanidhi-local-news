@@ -341,7 +341,7 @@ adminRoutes.get("/admin/system-health", async (c) => {
          (SELECT COUNT(*)::int FROM news_posts WHERE created_at >= NOW() - INTERVAL '24 hours') AS posts_24h,
          (SELECT COALESCE(SUM(views_count), 0)::bigint FROM news_posts WHERE expire_at > NOW()) AS total_views,
          (SELECT COUNT(*)::int FROM users WHERE role = 'reporter' AND approval_status = 'pending') AS pending_approvals,
-         (SELECT COUNT(*)::int FROM registration_orders WHERE status = 'PAID' AND created_at >= NOW() - INTERVAL '24 hours') AS paid_orders_24h`
+         (SELECT COUNT(*)::int FROM users WHERE role = 'reporter' AND created_at >= NOW() - INTERVAL '24 hours') AS paid_orders_24h`
     ),
   ]);
   const dbLatencyMs = Date.now() - dbStart;
