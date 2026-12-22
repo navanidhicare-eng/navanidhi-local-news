@@ -81,6 +81,48 @@ function formatNewsExpiry(expireAt?: string | null): {
   };
 }
 
+interface SystemHealthData {
+  database: {
+    usedBytes: number;
+    limitBytes: number;
+    connections: number;
+    latencyMs: number;
+    tables: { name: string; bytes: number; rows: number }[];
+  };
+  storage: {
+    configured: boolean;
+    publicBytes: number;
+    publicObjects: number;
+    privateBytes: number;
+    privateObjects: number;
+    totalBytes: number;
+    totalObjects: number;
+    truncated: boolean;
+    limitBytes: number;
+    latencyMs: number | null;
+    checkedAt?: string;
+  };
+  redis: {
+    configured: boolean;
+    latencyMs: number | null;
+  };
+  activity: {
+    posts24h: number;
+    totalViews: number;
+    pendingApprovals: number;
+    paidOrders24h: number;
+  };
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(2)} MB`;
+  return `${(mb / 1024).toFixed(2)} GB`;
+}
+
 interface StatsData {
   totalReporters: number;
   activeSubscriptions: number;
@@ -254,6 +296,8 @@ export default function AdminDashboardPage() {
   const [loginMsg, setLoginMsg] = useState("");
 
   const [stats, setStats] = useState<StatsData | null>(null);
+  const [systemHealth, setSystemHealth] = useState<SystemHealthData | null>(null);
+  const [healthBusy, setHealthBusy] = useState(false);
   const [reporters, setReporters] = useState<ReporterItem[]>([]);
   const [approvingUid, setApprovingUid] = useState<string | null>(null);
   const [reporterFilter, setReporterFilter] = useState<ReporterFilter>("all");
@@ -347,7 +391,7 @@ export default function AdminDashboardPage() {
     async (jwt: string) => {
       setRefreshing(true);
       try {
-        const [s, p, r, a, l, n, cf] = await Promise.all([
+        const [s, p, r, a, l, n, cf, sh] = await Promise.all([
           api("/admin/stats", {}, jwt),
           api("/settings/plans", {}, jwt),
           api("/admin/reporters", {}, jwt),
@@ -355,8 +399,10 @@ export default function AdminDashboardPage() {
           api("/locations", {}, jwt),
           api("/news?limit=50", {}, jwt),
           api("/admin/settings/cashfree", {}, jwt),
+          api("/admin/system-health", {}, jwt).catch(() => null),
         ]);
         setStats(s);
+        if (sh) setSystemHealth(sh);
         setMonthlyPrice(p.monthlyPrice || 99);
         setYearlyPrice(p.yearlyPrice || 999);
         setPosterMonthlyPrice(p.posterMonthlyPrice || 99);
@@ -516,7 +562,26 @@ export default function AdminDashboardPage() {
     }
   }
 
+  async function refreshSystemHealth() {
+    setHealthBusy(true);
+    try {
+      const sh = await api("/admin/system-health?refresh=1");
+      setSystemHealth(sh);
+    } finally {
+      setHealthBusy(false);
+    }
+  }
+
   async function toggleCashfreeEnv(nextEnv: "sandbox" | "production") {
+    if (nextEnv === cashfreeEnv) return;
+    if (
+      nextEnv === "sandbox" &&
+      !window.confirm(
+        "WARNING: Switching Cashfree to SANDBOX (Test) mode will stop real live payments in the app! Are you sure you want to switch to Sandbox?"
+      )
+    ) {
+      return;
+    }
     setCfMsg("");
     try {
       const res = await api("/admin/settings/cashfree", {
@@ -1069,6 +1134,23 @@ export default function AdminDashboardPage() {
         </header>
 
         <main className="flex-1 px-4 sm:px-6 py-4 max-w-7xl w-full mx-auto">
+          {cashfreeEnv === "sandbox" && (
+            <div className="mb-4 rounded-xl bg-amber-950/80 border border-amber-500/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-amber-200 text-xs sm:text-sm font-semibold">
+                <Icon name="shield" className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  Cashfree is currently in SANDBOX (Test) Mode — live payments will not work!
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleCashfreeEnv("production")}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer shrink-0"
+              >
+                Switch to Production
+              </button>
+            </div>
+          )}
           {tab === "dashboard" && stats && (
             <div className="flex flex-col gap-6">
               {/* Bento KPI Row */}
@@ -1214,6 +1296,192 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
               </div>
+
+              {/* System Health & Storage */}
+              {systemHealth && (
+                <div className="rounded-2xl bg-[#181818] border border-[#272727] p-6 flex flex-col gap-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-semibold text-white">
+                        System Health &amp; Storage
+                      </h2>
+                      <p className="text-xs text-neutral-400 mt-0.5">
+                        Live Neon Postgres database usage, Cloudflare R2 media storage, and API latency
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={healthBusy}
+                      onClick={refreshSystemHealth}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-[#313131] text-xs font-semibold text-neutral-200 cursor-pointer disabled:opacity-50"
+                    >
+                      <Icon
+                        name="refresh"
+                        className={`w-3.5 h-3.5 ${healthBusy ? "animate-spin" : ""}`}
+                      />
+                      <span>{healthBusy ? "Scanning..." : "Scan Storage"}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {/* Neon DB */}
+                    {(() => {
+                      const pct = Math.min(
+                        100,
+                        (systemHealth.database.usedBytes /
+                          systemHealth.database.limitBytes) *
+                          100
+                      );
+                      const freeBytes = Math.max(
+                        0,
+                        systemHealth.database.limitBytes -
+                          systemHealth.database.usedBytes
+                      );
+                      return (
+                        <div className="rounded-xl bg-[#1F1F1F] border border-[#272727] p-4 flex flex-col gap-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold text-neutral-300">
+                              Neon Database
+                            </span>
+                            <span className="text-[11px] font-mono text-emerald-400">
+                              {systemHealth.database.latencyMs} ms •{" "}
+                              {systemHealth.database.connections} conn
+                            </span>
+                          </div>
+                          <div className="text-lg font-semibold text-white font-mono">
+                            {formatBytes(systemHealth.database.usedBytes)}{" "}
+                            <span className="text-xs font-normal text-neutral-400">
+                              / {formatBytes(systemHealth.database.limitBytes)}
+                            </span>
+                          </div>
+                          <div className="w-full h-2 rounded-full bg-[#121212] overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${
+                                pct > 85
+                                  ? "bg-red-500"
+                                  : pct > 60
+                                    ? "bg-amber-500"
+                                    : "bg-emerald-500"
+                              }`}
+                              style={{ width: `${Math.max(2, pct)}%` }}
+                            />
+                          </div>
+                          <div className="flex justify-between text-[11px] text-neutral-400 font-mono">
+                            <span>{pct.toFixed(1)}% used</span>
+                            <span>{formatBytes(freeBytes)} free</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Cloudflare R2 */}
+                    {(() => {
+                      const pct = Math.min(
+                        100,
+                        (systemHealth.storage.totalBytes /
+                          systemHealth.storage.limitBytes) *
+                          100
+                      );
+                      const freeBytes = Math.max(
+                        0,
+                        systemHealth.storage.limitBytes -
+                          systemHealth.storage.totalBytes
+                      );
+                      return (
+                        <div className="rounded-xl bg-[#1F1F1F] border border-[#272727] p-4 flex flex-col gap-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold text-neutral-300">
+                              R2 Photo Storage
+                            </span>
+                            <span className="text-[11px] font-mono text-sky-400">
+                              {systemHealth.storage.totalObjects} files
+                              {systemHealth.storage.truncated ? "+" : ""}
+                            </span>
+                          </div>
+                          <div className="text-lg font-semibold text-white font-mono">
+                            {formatBytes(systemHealth.storage.totalBytes)}{" "}
+                            <span className="text-xs font-normal text-neutral-400">
+                              / {formatBytes(systemHealth.storage.limitBytes)}
+                            </span>
+                          </div>
+                          <div className="w-full h-2 rounded-full bg-[#121212] overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${
+                                pct > 85
+                                  ? "bg-red-500"
+                                  : pct > 60
+                                    ? "bg-amber-500"
+                                    : "bg-sky-500"
+                              }`}
+                              style={{ width: `${Math.max(2, pct)}%` }}
+                            />
+                          </div>
+                          <div className="flex justify-between text-[11px] text-neutral-400 font-mono">
+                            <span>
+                              Pub: {formatBytes(systemHealth.storage.publicBytes)} • KYC:{" "}
+                              {formatBytes(systemHealth.storage.privateBytes)}
+                            </span>
+                            <span>{formatBytes(freeBytes)} free</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Server / Redis / 24h Load */}
+                    <div className="rounded-xl bg-[#1F1F1F] border border-[#272727] p-4 flex flex-col justify-between gap-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-neutral-300">
+                          Server &amp; 24h Activity
+                        </span>
+                        <span className="text-[11px] font-mono text-emerald-400">
+                          {systemHealth.redis.configured
+                            ? `Redis ${systemHealth.redis.latencyMs ?? "-"} ms`
+                            : "Redis off"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div className="rounded-lg bg-[#181818] px-2.5 py-2">
+                          <div className="text-neutral-400 text-[11px]">Posts (24h)</div>
+                          <div className="text-white font-mono font-semibold text-sm">
+                            {systemHealth.activity.posts24h}
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-[#181818] px-2.5 py-2">
+                          <div className="text-neutral-400 text-[11px]">Total Views</div>
+                          <div className="text-white font-mono font-semibold text-sm">
+                            {systemHealth.activity.totalViews}
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-[#181818] px-2.5 py-2">
+                          <div className="text-neutral-400 text-[11px]">Pending KYC</div>
+                          <div className="text-amber-400 font-mono font-semibold text-sm">
+                            {systemHealth.activity.pendingApprovals}
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-[#181818] px-2.5 py-2">
+                          <div className="text-neutral-400 text-[11px]">Paid (24h)</div>
+                          <div className="text-emerald-400 font-mono font-semibold text-sm">
+                            {systemHealth.activity.paidOrders24h}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {systemHealth.database.tables.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1 border-t border-[#272727]">
+                      {systemHealth.database.tables.map((t) => (
+                        <span
+                          key={t.name}
+                          className="px-2.5 py-1 rounded-lg bg-[#1F1F1F] border border-[#272727] text-[11px] font-mono text-neutral-300"
+                        >
+                          {t.name}: {t.rows} rows ({formatBytes(t.bytes)})
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Recent Reporters */}
               <div className="rounded-2xl bg-[#181818] border border-[#272727] p-6 flex flex-col gap-3">

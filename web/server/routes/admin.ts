@@ -3,8 +3,8 @@ import { Hono } from "hono";
 import { pool } from "../config/db";
 import { hashPassword, requireAdmin } from "../middleware/auth";
 import { getCashfreeEnv } from "../services/cashfree";
-import { deletePublicR2Url } from "../services/r2";
-import { redisBumpVersion } from "../services/redis";
+import { deletePublicR2Url, getR2StorageStats } from "../services/r2";
+import { getRedisConfig, redisBumpVersion, redisGetJson, redisGetVersion, redisSetJson } from "../services/redis";
 import { mapAdRow, mapUserRow } from "../utils/mappers";
 import { createAdSchema, sanitizeText } from "../utils/validation";
 import { flushPendingViews } from "./news";
@@ -313,6 +313,90 @@ adminRoutes.get("/admin/stats", async (c) => {
     totalDistricts: locRes.rows[0].districts,
     totalMandals: locRes.rows[0].mandals,
     recentReporters: recentReporters.rows,
+  });
+});
+
+adminRoutes.get("/admin/system-health", async (c) => {
+  const adminUid = await requireAdmin(c.req.header("Authorization"));
+  if (!adminUid) return c.json({ error: "Admin access required" }, 403);
+
+  const forceRefresh = c.req.query("refresh") === "1";
+
+  const dbStart = Date.now();
+  const [dbMetaRes, tablesRes, activityRes] = await Promise.all([
+    pool.query(
+      `SELECT pg_database_size(current_database())::bigint AS db_bytes,
+              (SELECT count(*)::int FROM pg_stat_activity WHERE datname = current_database()) AS connections`
+    ),
+    pool.query(
+      `SELECT relname AS table_name,
+              pg_total_relation_size(relid)::bigint AS total_bytes,
+              n_live_tup::bigint AS row_count
+       FROM pg_stat_user_tables
+       ORDER BY pg_total_relation_size(relid) DESC
+       LIMIT 8`
+    ),
+    pool.query(
+      `SELECT
+         (SELECT COUNT(*)::int FROM news_posts WHERE created_at >= NOW() - INTERVAL '24 hours') AS posts_24h,
+         (SELECT COALESCE(SUM(views_count), 0)::bigint FROM news_posts WHERE expire_at > NOW()) AS total_views,
+         (SELECT COUNT(*)::int FROM users WHERE role = 'reporter' AND approval_status = 'pending') AS pending_approvals,
+         (SELECT COUNT(*)::int FROM registration_orders WHERE status = 'PAID' AND created_at >= NOW() - INTERVAL '24 hours') AS paid_orders_24h`
+    ),
+  ]);
+  const dbLatencyMs = Date.now() - dbStart;
+
+  const redisConfigured = Boolean(getRedisConfig());
+  let redisLatencyMs: number | null = null;
+  if (redisConfigured) {
+    const rStart = Date.now();
+    await redisGetVersion("ver:news");
+    redisLatencyMs = Date.now() - rStart;
+  }
+
+  let r2Stats = !forceRefresh
+    ? await redisGetJson<Awaited<ReturnType<typeof getR2StorageStats>> & { checkedAt: string }>("admin:r2stats")
+    : null;
+  let r2LatencyMs: number | null = null;
+  if (!r2Stats) {
+    const r2Start = Date.now();
+    const fresh = await getR2StorageStats();
+    r2LatencyMs = Date.now() - r2Start;
+    r2Stats = { ...fresh, checkedAt: new Date().toISOString() };
+    await redisSetJson("admin:r2stats", r2Stats, 300);
+  }
+
+  const dbBytes = Number(dbMetaRes.rows[0]?.db_bytes || 0);
+  const dbLimitBytes = 512 * 1024 * 1024; // Neon Free Tier: 512 MB
+  const r2LimitBytes = 10 * 1024 * 1024 * 1024; // Cloudflare R2 Free Tier: 10 GB
+
+  return c.json({
+    database: {
+      usedBytes: dbBytes,
+      limitBytes: dbLimitBytes,
+      connections: Number(dbMetaRes.rows[0]?.connections || 0),
+      latencyMs: dbLatencyMs,
+      tables: tablesRes.rows.map((t) => ({
+        name: String(t.table_name),
+        bytes: Number(t.total_bytes || 0),
+        rows: Number(t.row_count || 0),
+      })),
+    },
+    storage: {
+      ...r2Stats,
+      limitBytes: r2LimitBytes,
+      latencyMs: r2LatencyMs,
+    },
+    redis: {
+      configured: redisConfigured,
+      latencyMs: redisLatencyMs,
+    },
+    activity: {
+      posts24h: Number(activityRes.rows[0]?.posts_24h || 0),
+      totalViews: Number(activityRes.rows[0]?.total_views || 0),
+      pendingApprovals: Number(activityRes.rows[0]?.pending_approvals || 0),
+      paidOrders24h: Number(activityRes.rows[0]?.paid_orders_24h || 0),
+    },
   });
 });
 

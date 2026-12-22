@@ -252,3 +252,123 @@ export function resolvePrivateMediaUrl(value: string | null | undefined): string
     }) || ""
   );
 }
+
+async function listR2BucketUsage(
+  cfg: R2Config,
+  bucket: string
+): Promise<{ bytes: number; objects: number; truncated: boolean }> {
+  const host = `${cfg.accountId}.r2.cloudflarestorage.com`;
+  let continuationToken: string | null = null;
+  let bytes = 0;
+  let objects = 0;
+  let truncated = false;
+
+  for (let page = 0; page < 10; page++) {
+    const now = new Date();
+    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+    const dateStamp = amzDate.slice(0, 8);
+    const credentialScope = `${dateStamp}/auto/s3/aws4_request`;
+    const payloadHash = sha256Hex("");
+
+    const queryObj: Record<string, string> = { "list-type": "2" };
+    if (continuationToken) queryObj["continuation-token"] = continuationToken;
+    const canonicalQuery = Object.keys(queryObj)
+      .sort()
+      .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(queryObj[k])}`)
+      .join("&");
+
+    const canonicalUri = `/${bucket}`;
+    const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+    const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+    const canonicalRequest = [
+      "GET",
+      canonicalUri,
+      canonicalQuery,
+      canonicalHeaders,
+      signedHeaders,
+      payloadHash,
+    ].join("\n");
+
+    const stringToSign = [
+      "AWS4-HMAC-SHA256",
+      amzDate,
+      credentialScope,
+      sha256Hex(canonicalRequest),
+    ].join("\n");
+
+    const signingKey = getSigningKey(cfg.secretAccessKey, dateStamp);
+    const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
+
+    const res = await fetch(`https://${host}${canonicalUri}?${canonicalQuery}`, {
+      method: "GET",
+      headers: {
+        "x-amz-date": amzDate,
+        "x-amz-content-sha256": payloadHash,
+        Authorization: `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+      },
+    });
+    if (!res.ok) break;
+    const xml = await res.text();
+
+    const sizeMatches = xml.matchAll(/<Size>(\d+)<\/Size>/g);
+    for (const m of sizeMatches) {
+      bytes += Number(m[1]) || 0;
+      objects += 1;
+    }
+
+    const isTruncated = /<IsTruncated>true<\/IsTruncated>/.test(xml);
+    const nextMatch = xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/);
+    if (isTruncated && nextMatch?.[1]) {
+      continuationToken = nextMatch[1]
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">");
+      if (page === 9) truncated = true;
+    } else {
+      break;
+    }
+  }
+
+  return { bytes, objects, truncated };
+}
+
+export interface R2StorageStats {
+  configured: boolean;
+  publicBytes: number;
+  publicObjects: number;
+  privateBytes: number;
+  privateObjects: number;
+  totalBytes: number;
+  totalObjects: number;
+  truncated: boolean;
+}
+
+export async function getR2StorageStats(): Promise<R2StorageStats> {
+  const cfg = getR2Config();
+  if (!cfg) {
+    return {
+      configured: false,
+      publicBytes: 0,
+      publicObjects: 0,
+      privateBytes: 0,
+      privateObjects: 0,
+      totalBytes: 0,
+      totalObjects: 0,
+      truncated: false,
+    };
+  }
+  const [pub, priv] = await Promise.all([
+    listR2BucketUsage(cfg, cfg.publicBucket),
+    listR2BucketUsage(cfg, cfg.privateBucket),
+  ]);
+  return {
+    configured: true,
+    publicBytes: pub.bytes,
+    publicObjects: pub.objects,
+    privateBytes: priv.bytes,
+    privateObjects: priv.objects,
+    totalBytes: pub.bytes + priv.bytes,
+    totalObjects: pub.objects + priv.objects,
+    truncated: pub.truncated || priv.truncated,
+  };
+}
