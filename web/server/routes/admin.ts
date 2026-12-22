@@ -286,9 +286,17 @@ adminRoutes.get("/admin/stats", async (c) => {
   const [reportersRes, subsRes, newsRes, adsRes, locRes, recentReporters] =
     await Promise.all([
       pool.query(`SELECT COUNT(*)::int AS count FROM users WHERE role = 'reporter'`),
-      pool.query(`SELECT COUNT(*)::int AS count FROM users WHERE is_subscribed = TRUE`),
+      pool.query(
+        `SELECT COUNT(*)::int AS count FROM users
+         WHERE role = 'reporter'
+           AND is_subscribed = TRUE
+           AND (subscription_expiry IS NULL OR subscription_expiry > NOW())`
+      ),
       pool.query(`SELECT COUNT(*)::int AS count FROM news_posts WHERE expire_at > NOW()`),
-      pool.query(`SELECT COUNT(*)::int AS count FROM ads WHERE is_active = TRUE`),
+      pool.query(
+        `SELECT COUNT(*)::int AS count FROM ads
+         WHERE is_active = TRUE AND (expire_at IS NULL OR expire_at > NOW())`
+      ),
       pool.query(`SELECT COUNT(DISTINCT district)::int AS districts, COUNT(*)::int AS mandals FROM locations`),
       pool.query(
         `SELECT uid, name, email, phone, district, mandal, is_subscribed, created_at
