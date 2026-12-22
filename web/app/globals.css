@@ -15,3 +15,22 @@ body {
   color: var(--ink);
   font-family: "Noto Sans Telugu", "Plus Jakarta Sans", system-ui, sans-serif;
 }
+
+@keyframes navanidhi-ticker {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.ticker-track {
+  display: inline-flex;
+  width: max-content;
+  animation: navanidhi-ticker 36s linear infinite;
+}
+
+.ticker-wrap:hover .ticker-track {
+  animation-play-state: paused;
+}

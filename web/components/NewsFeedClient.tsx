@@ -201,21 +201,55 @@ export default function NewsFeedClient({
     );
   }
 
+  const tickerItems = posts.slice(0, 10);
+
   return (
     <div className="min-h-screen bg-[#faf8f4] text-[#141413] pb-20">
       {/* Editorial Crimson Masthead */}
       <header className="sticky top-0 z-30 bg-[#c62828] text-white border-b border-[#a61d1d]">
-        <div className="max-w-2xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-2.5 min-w-0">
+        <div className="max-w-2xl mx-auto px-4 py-2.5 flex items-center relative overflow-hidden">
+          <Link
+            href="/"
+            className="relative z-10 flex items-center gap-2 bg-[#c62828] pr-3 shrink-0 shadow-[6px_0_12px_-2px_#c62828]"
+          >
             <img
               src="/images/app_logo.jpg"
-              alt="నవనిధి లోకల్ న్యూస్"
+              alt="నవనిధి"
               className="w-8 h-8 rounded-full object-cover border border-[#fef3c7] shrink-0"
             />
-            <span className="font-bold text-sm sm:text-base truncate">
-              నవనిధి లోకల్ న్యూస్ • స్థానిక వార్తల వేదిక
+            <span className="font-extrabold text-base tracking-wide whitespace-nowrap">
+              నవనిధి
             </span>
           </Link>
+
+          <div className="ticker-wrap flex-1 min-w-0 overflow-hidden">
+            <div className="ticker-track items-center gap-6 text-xs sm:text-sm font-semibold text-[#fef3c7]">
+              {tickerItems.length > 0 ? (
+                [...tickerItems, ...tickerItems].map((p, i) => (
+                  <Link
+                    key={`${p.postId}-${i}`}
+                    href={`/news/${p.postId}`}
+                    className="inline-flex items-center gap-2 whitespace-nowrap hover:text-white transition-colors"
+                  >
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#991b1b] text-white font-bold">
+                      {p.mandal}
+                    </span>
+                    <span>{p.headline}</span>
+                    <span className="text-[#fca5a5]">•</span>
+                  </Link>
+                ))
+              ) : (
+                <>
+                  <span className="whitespace-nowrap px-4">
+                    నవనిధి లోకల్ న్యూస్ • స్థానిక వార్తల వేదిక • తాజా ప్రాంతీయ వార్తలు
+                  </span>
+                  <span className="whitespace-nowrap px-4">
+                    నవనిధి లోకల్ న్యూస్ • స్థానిక వార్తల వేదిక • తాజా ప్రాంతీయ వార్తలు
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       </header>
 
