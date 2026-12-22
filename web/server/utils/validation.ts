@@ -141,4 +141,6 @@ export const createAdSchema = z.object({
     .max(3)
     .optional(),
   isActive: z.boolean().optional(),
+  durationDays: z.number().int().min(1).max(3650).nullable().optional(),
+  expireAt: z.string().trim().max(40).nullable().optional(),
 });

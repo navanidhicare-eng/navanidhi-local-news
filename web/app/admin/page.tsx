@@ -38,6 +38,7 @@ interface AdItem {
   showAfterNews: number;
   extraImages: string[];
   isActive: boolean;
+  expireAt?: string | null;
 }
 
 interface LocationItem {
@@ -54,6 +55,30 @@ interface NewsItem {
   mandal: string;
   reporterName: string;
   viewsCount: number;
+  createdAt?: string | null;
+  expireAt?: string | null;
+}
+
+function formatNewsExpiry(expireAt?: string | null): {
+  label: string;
+  urgent: boolean;
+} | null {
+  if (!expireAt) return null;
+  const expMs = new Date(expireAt).getTime();
+  if (Number.isNaN(expMs)) return null;
+  const daysLeft = Math.max(0, Math.ceil((expMs - Date.now()) / 86400000));
+  const dateStr = new Date(expMs).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+  return {
+    label:
+      daysLeft === 0
+        ? `Expires today (${dateStr})`
+        : `Expires ${dateStr} (${daysLeft}d left)`,
+    urgent: daysLeft <= 2,
+  };
 }
 
 interface StatsData {
@@ -288,6 +313,9 @@ export default function AdminDashboardPage() {
   const [adMandal, setAdMandal] = useState("All");
   const [adType, setAdType] = useState("standard");
   const [adAfterNews, setAdAfterNews] = useState(4);
+  const [adDurationMode, setAdDurationMode] = useState<"none" | "days" | "date">("none");
+  const [adDurationDays, setAdDurationDays] = useState(30);
+  const [adEndDate, setAdEndDate] = useState("");
   const [adActive, setAdActive] = useState(true);
   const [extraFiles, setExtraFiles] = useState<(File | null)[]>([null, null, null]);
   const [extraUrls, setExtraUrls] = useState<string[]>(["", "", ""]);
@@ -796,6 +824,10 @@ export default function AdminDashboardPage() {
           }
         }
       }
+      if (adDurationMode === "date" && !adEndDate) {
+        setAdMsg("Please select an end date for the advertisement.");
+        return;
+      }
       await api("/admin/ads", {
         method: "POST",
         body: JSON.stringify({
@@ -807,12 +839,17 @@ export default function AdminDashboardPage() {
           showAfterNews: adAfterNews,
           extraImages,
           isActive: adActive,
+          durationDays: adDurationMode === "days" ? adDurationDays : null,
+          expireAt: adDurationMode === "date" ? adEndDate : null,
         }),
       });
       setAdFile(null);
       setAdImageUrl("");
       setAdTitle("");
       setAdUrl("");
+      setAdDurationMode("none");
+      setAdDurationDays(30);
+      setAdEndDate("");
       setExtraFiles([null, null, null]);
       setExtraUrls(["", "", ""]);
       setAdMsg("Advertisement published.");
@@ -2207,6 +2244,72 @@ export default function AdminDashboardPage() {
                     ))}
                   </div>
                 )}
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-semibold text-neutral-300">
+                    Ad Validity / Auto-Close
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { label: "No Expiry", mode: "none" as const, days: 0 },
+                      { label: "7 Days", mode: "days" as const, days: 7 },
+                      { label: "15 Days", mode: "days" as const, days: 15 },
+                      { label: "30 Days", mode: "days" as const, days: 30 },
+                      { label: "Custom Days", mode: "days" as const, days: -1 },
+                      { label: "End Date", mode: "date" as const, days: 0 },
+                    ].map((opt) => {
+                      const active =
+                        opt.mode === adDurationMode &&
+                        (opt.mode !== "days" ||
+                          opt.days === adDurationDays ||
+                          (opt.days === -1 && ![7, 15, 30].includes(adDurationDays)));
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => {
+                            setAdDurationMode(opt.mode);
+                            if (opt.mode === "days" && opt.days > 0) {
+                              setAdDurationDays(opt.days);
+                            }
+                          }}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                            active
+                              ? "bg-[#DC2626] border-[#DC2626] text-white"
+                              : "bg-[#1F1F1F] border-[#313131] text-neutral-300 hover:bg-[#272727]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {adDurationMode === "days" && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={3650}
+                        value={adDurationDays}
+                        onChange={(e) =>
+                          setAdDurationDays(Math.max(1, Number(e.target.value) || 1))
+                        }
+                        className={`${inputClass} w-28`}
+                      />
+                      <span className="text-xs text-neutral-400">
+                        days (auto-closes after {adDurationDays}d)
+                      </span>
+                    </div>
+                  )}
+                  {adDurationMode === "date" && (
+                    <input
+                      type="date"
+                      value={adEndDate}
+                      min={new Date().toISOString().slice(0, 10)}
+                      onChange={(e) => setAdEndDate(e.target.value)}
+                      className={inputClass}
+                    />
+                  )}
+                </div>
                 <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
                   <input
                     type="checkbox"
@@ -2249,19 +2352,102 @@ export default function AdminDashboardPage() {
                             <div className="text-sm font-semibold text-white truncate">
                               {a.title || "Untitled Advertisement"}
                             </div>
-                            <div className="text-xs text-neutral-400">
-                              {a.adType} • {a.targetMandal} •{" "}
-                              <span
-                                className={
-                                  a.isActive ? "text-emerald-400" : "text-neutral-500"
-                                }
-                              >
-                                {a.isActive ? "Active" : "Paused"}
+                            <div className="text-xs text-neutral-400 flex flex-wrap items-center gap-x-1.5">
+                              <span>
+                                {a.adType} • {a.targetMandal} •
                               </span>
+                              {(() => {
+                                const expMs = a.expireAt
+                                  ? new Date(a.expireAt).getTime()
+                                  : null;
+                                const isExpired =
+                                  expMs !== null &&
+                                  !Number.isNaN(expMs) &&
+                                  expMs <= Date.now();
+                                if (isExpired) {
+                                  return (
+                                    <span className="text-red-400 font-semibold">
+                                      Expired
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <span
+                                    className={
+                                      a.isActive
+                                        ? "text-emerald-400"
+                                        : "text-neutral-500"
+                                    }
+                                  >
+                                    {a.isActive ? "Active" : "Paused"}
+                                  </span>
+                                );
+                              })()}
+                              {a.expireAt ? (
+                                (() => {
+                                  const expMs = new Date(a.expireAt).getTime();
+                                  if (Number.isNaN(expMs)) return null;
+                                  const daysLeft = Math.max(
+                                    0,
+                                    Math.ceil((expMs - Date.now()) / 86400000)
+                                  );
+                                  const dStr = new Date(expMs).toLocaleDateString(
+                                    "en-IN",
+                                    {
+                                      day: "2-digit",
+                                      month: "short",
+                                      year: "numeric",
+                                    }
+                                  );
+                                  return (
+                                    <span
+                                      className={
+                                        expMs <= Date.now()
+                                          ? "text-red-400"
+                                          : daysLeft <= 2
+                                            ? "text-amber-400"
+                                            : "text-neutral-400"
+                                      }
+                                    >
+                                      • {expMs <= Date.now() ? `Ended ${dStr}` : `Expires ${dStr} (${daysLeft}d left)`}
+                                    </span>
+                                  );
+                                })()
+                              ) : (
+                                <span className="text-neutral-500">• No Expiry</span>
+                              )}
                             </div>
                           </div>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api(`/admin/ads/${a.adId}`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ extendDays: 7 }),
+                              });
+                              await loadAll(token);
+                            }}
+                            title="Extend ad by 7 days"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#272727] hover:bg-[#313131] border border-[#313131] text-xs font-semibold text-amber-300 transition-colors duration-300 cursor-pointer"
+                          >
+                            +7d
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api(`/admin/ads/${a.adId}`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ extendDays: 30 }),
+                              });
+                              await loadAll(token);
+                            }}
+                            title="Extend ad by 30 days"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#272727] hover:bg-[#313131] border border-[#313131] text-xs font-semibold text-amber-300 transition-colors duration-300 cursor-pointer"
+                          >
+                            +30d
+                          </button>
                           <button
                             type="button"
                             onClick={async () => {
@@ -2471,10 +2657,15 @@ export default function AdminDashboardPage() {
 
           {tab === "news" && (
             <div className="rounded-2xl bg-[#181818] border border-[#272727] p-6 flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold text-white">
-                  Active News Posts (15 Day Window)
-                </h2>
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <h2 className="text-base font-semibold text-white">
+                    Active News Posts (15 Day Window)
+                  </h2>
+                  <p className="text-[11px] text-neutral-400">
+                    Expired posts & media are auto-deleted daily at 7:30 AM IST
+                  </p>
+                </div>
                 <span className="text-xs font-mono text-neutral-400">
                   {newsList.length} posts
                 </span>
@@ -2503,9 +2694,26 @@ export default function AdminDashboardPage() {
                           <div className="text-xs text-neutral-400 truncate mt-0.5">
                             {p.mandal} • {p.district} • {p.reporterName}
                           </div>
-                          <div className="inline-flex items-center gap-1 text-xs font-mono text-neutral-400 mt-1">
-                            <Icon name="eye" className="w-3.5 h-3.5" />
-                            <span>{p.viewsCount} views</span>
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-mono text-neutral-400 mt-1">
+                            <span className="inline-flex items-center gap-1">
+                              <Icon name="eye" className="w-3.5 h-3.5" />
+                              <span>{p.viewsCount} views</span>
+                            </span>
+                            {(() => {
+                              const exp = formatNewsExpiry(p.expireAt);
+                              if (!exp) return null;
+                              return (
+                                <span
+                                  className={
+                                    exp.urgent
+                                      ? "text-amber-400 font-semibold"
+                                      : "text-neutral-400"
+                                  }
+                                >
+                                  • {exp.label}
+                                </span>
+                              );
+                            })()}
                           </div>
                         </div>
                       </div>

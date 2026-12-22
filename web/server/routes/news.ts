@@ -284,12 +284,15 @@ newsRoutes.get("/ads", async (c) => {
 
   const { rows } = mandal === "All"
     ? await pool.query(
-        `SELECT ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, created_at
-         FROM ads WHERE is_active = TRUE ORDER BY show_after_news ASC, created_at DESC`
+        `SELECT ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at
+         FROM ads
+         WHERE is_active = TRUE AND (expire_at IS NULL OR expire_at > NOW())
+         ORDER BY show_after_news ASC, created_at DESC`
       )
     : await pool.query(
-        `SELECT ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, created_at
-         FROM ads WHERE is_active = TRUE AND target_mandal IN ('All', $1)
+        `SELECT ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at
+         FROM ads
+         WHERE is_active = TRUE AND (expire_at IS NULL OR expire_at > NOW()) AND target_mandal IN ('All', $1)
          ORDER BY show_after_news ASC, created_at DESC`,
         [mandal]
       );

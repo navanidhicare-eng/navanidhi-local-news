@@ -20,6 +20,13 @@ async function cleanupExpiredNewsMedia(): Promise<number> {
   for (const r of rows) {
     await deletePublicR2Url(r.image_url as string);
   }
+  const { rowCount: closedAds } = await pool.query(
+    `UPDATE ads SET is_active = FALSE
+     WHERE is_active = TRUE AND expire_at IS NOT NULL AND expire_at <= NOW()`
+  );
+  if ((closedAds || 0) > 0) {
+    await redisBumpVersion("ver:ads");
+  }
   return rows.length;
 }
 
@@ -50,7 +57,7 @@ adminRoutes.get("/admin/ads", async (c) => {
   if (!adminUid) return c.json({ error: "Admin access required" }, 403);
 
   const { rows } = await pool.query(
-    `SELECT ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, created_at
+    `SELECT ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at
      FROM ads ORDER BY created_at DESC`
   );
   return c.json({ ads: rows.map(mapAdRow) });
@@ -72,10 +79,22 @@ adminRoutes.post("/admin/ads", async (c) => {
   const showAfterNews = Math.max(1, body.showAfterNews || 4);
   const extraImages = (body.extraImages || []).filter((u) => u.length > 0).slice(0, 3);
 
+  let expireAt: Date | null = null;
+  if (body.expireAt) {
+    const rawDate = body.expireAt.length === 10 ? `${body.expireAt}T23:59:59+05:30` : body.expireAt;
+    const d = new Date(rawDate);
+    if (Number.isNaN(d.getTime())) {
+      return c.json({ error: "Invalid expireAt date" }, 400);
+    }
+    expireAt = d;
+  } else if (body.durationDays && body.durationDays > 0) {
+    expireAt = new Date(Date.now() + body.durationDays * 86400000);
+  }
+
   const { rows } = await pool.query(
-    `INSERT INTO ads (ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)
-     RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, created_at`,
+    `INSERT INTO ads (ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)
+     RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at`,
     [
       adId,
       body.imageUrl.trim(),
@@ -86,6 +105,7 @@ adminRoutes.post("/admin/ads", async (c) => {
       showAfterNews,
       JSON.stringify(extraImages),
       body.isActive ?? true,
+      expireAt,
     ]
   );
   await redisBumpVersion("ver:ads");
@@ -97,12 +117,39 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
   if (!adminUid) return c.json({ error: "Admin access required" }, 403);
 
   const adId = c.req.param("adId");
-  const body = await c.req.json<{ isActive: boolean }>();
-  const { rows } = await pool.query(
-    `UPDATE ads SET is_active = $1 WHERE ad_id = $2
-     RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, created_at`,
-    [Boolean(body.isActive), adId]
-  );
+  const body = await c.req.json<{
+    isActive?: boolean;
+    extendDays?: number;
+    clearExpiry?: boolean;
+  }>();
+
+  let rows;
+  if (body.clearExpiry) {
+    const res = await pool.query(
+      `UPDATE ads SET expire_at = NULL, is_active = TRUE WHERE ad_id = $1
+       RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at`,
+      [adId]
+    );
+    rows = res.rows;
+  } else if (typeof body.extendDays === "number" && body.extendDays > 0) {
+    const days = Math.min(3650, Math.floor(body.extendDays));
+    const res = await pool.query(
+      `UPDATE ads
+       SET expire_at = GREATEST(COALESCE(expire_at, NOW()), NOW()) + ($1 || ' days')::INTERVAL,
+           is_active = TRUE
+       WHERE ad_id = $2
+       RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at`,
+      [days, adId]
+    );
+    rows = res.rows;
+  } else {
+    const res = await pool.query(
+      `UPDATE ads SET is_active = $1 WHERE ad_id = $2
+       RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at`,
+      [Boolean(body.isActive), adId]
+    );
+    rows = res.rows;
+  }
   if (rows.length === 0) return c.json({ error: "Ad not found" }, 404);
   await redisBumpVersion("ver:ads");
   return c.json({ ad: mapAdRow(rows[0]) });
