@@ -1,9 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/editorial_theme.dart';
+import '../../core/utils/custom_brand_logo_helper.dart';
+import '../../widgets/app_feedback.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
 import '../../widgets/frosted_app_bar.dart';
@@ -283,6 +288,14 @@ class ProfileScreen extends StatelessWidget {
 
                 const SizedBox(height: 16),
 
+                if (user.isPosterMaker) ...[
+                  _PosterMakerLogoCard(
+                    uid: user.uid,
+                    brandName: user.customBrandName,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+
                 // Subscription Status Card
                 Container(
                   padding: const EdgeInsets.all(16),
@@ -411,6 +424,159 @@ class ProfileScreen extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PosterMakerLogoCard extends StatefulWidget {
+  final String uid;
+  final String brandName;
+
+  const _PosterMakerLogoCard({
+    required this.uid,
+    required this.brandName,
+  });
+
+  @override
+  State<_PosterMakerLogoCard> createState() => _PosterMakerLogoCardState();
+}
+
+class _PosterMakerLogoCardState extends State<_PosterMakerLogoCard> {
+  Uint8List? _logoBytes;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLogo();
+  }
+
+  Future<void> _loadLogo() async {
+    final bytes = await CustomBrandLogoHelper.loadLogoBytes(widget.uid);
+    if (!mounted) return;
+    setState(() => _logoBytes = bytes);
+  }
+
+  Future<void> _pickAndSaveLogo() async {
+    setState(() => _busy = true);
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1000,
+        imageQuality: 92,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      await CustomBrandLogoHelper.saveLogoBytes(widget.uid, bytes);
+      if (!mounted) return;
+      setState(() => _logoBytes = bytes);
+      AppFeedback.showSuccess(context, 'మీ బ్రాండ్ లోగో సేవ్ అయింది!');
+    } catch (e) {
+      if (!mounted) return;
+      AppFeedback.showError(context, 'లోగో అప్‌లోడ్ విఫలమైంది: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _removeLogo() async {
+    await CustomBrandLogoHelper.deleteLogo(widget.uid);
+    if (!mounted) return;
+    setState(() => _logoBytes = null);
+    AppFeedback.showSuccess(context, 'బ్రాండ్ లోగో తొలగించబడింది.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = EditorialPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: p.cardHigh,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: p.outlineVariant),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: _logoBytes != null
+                    ? Image.memory(_logoBytes!, fit: BoxFit.contain)
+                    : Icon(
+                        Icons.image_outlined,
+                        color: p.accentGoldText,
+                        size: 24,
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'సొంత ఛానల్ లోగో (Brand Logo)',
+                      style: GoogleFonts.notoSansTelugu(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: p.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _logoBytes != null
+                          ? 'పోస్టర్ల పైన & వాటర్‌మార్క్ లో ఈ లోగో వస్తుంది'
+                          : '${widget.brandName.isNotEmpty ? widget.brandName : "మీ ఛానల్"} లోగో అప్‌లోడ్ చేయండి (PNG/JPG)',
+                      style: GoogleFonts.notoSansTelugu(
+                        fontSize: 11.5,
+                        color: p.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _busy ? null : _pickAndSaveLogo,
+                  icon: const Icon(Icons.upload_rounded, size: 18),
+                  label: Text(
+                    _logoBytes != null ? 'Change Logo' : 'Upload Logo',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ),
+              if (_logoBytes != null) ...[
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _removeLogo,
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: const Text('Remove'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: EditorialColors.breakingCrimson,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }

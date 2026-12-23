@@ -210,16 +210,13 @@ export default function NewsFeedClient({
         <div className="max-w-2xl mx-auto px-4 py-2.5 flex items-center relative overflow-hidden">
           <Link
             href="/"
-            className="relative z-10 flex items-center gap-2 bg-[#c62828] pr-3 shrink-0 shadow-[6px_0_12px_-2px_#c62828]"
+            className="relative z-10 flex items-center bg-[#c62828] pr-3 shrink-0 shadow-[6px_0_12px_-2px_#c62828]"
           >
             <img
-              src="/images/app_logo.jpg"
+              src="/images/navanidhi_wordmark.png"
               alt="నవనిధి"
-              className="w-8 h-8 rounded-full object-cover border border-[#fef3c7] shrink-0"
+              className="h-9 w-auto object-contain shrink-0"
             />
-            <span className="font-extrabold text-base tracking-wide whitespace-nowrap">
-              నవనిధి
-            </span>
           </Link>
 
           <div className="ticker-wrap flex-1 min-w-0 overflow-hidden">

@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/editorial_theme.dart';
+import '../../core/utils/custom_brand_logo_helper.dart';
 import '../../core/utils/news_share_helper.dart';
 import '../../core/utils/screen_security.dart';
 import '../../models/news_post.dart';
@@ -46,11 +47,35 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
   bool _isDraggingPhoto = false;
   String _selectedFont = AppConstants.teluguFonts.first;
   PosterTemplate _selectedTemplate = PosterTemplate.paperCut;
+  double _headlineFontSize = 20;
+  Color? _headlineColor;
+  Uint8List? _customBrandLogoBytes;
+  String? _loadedLogoUid;
   String? _selectedDistrict;
   String? _selectedMandal;
 
   @override
+  void initState() {
+    super.initState();
+    CustomBrandLogoHelper.logoVersion.addListener(_onLogoVersionChanged);
+  }
+
+  void _onLogoVersionChanged() {
+    final uid = context.read<AppAuthProvider>().userProfile?.uid;
+    if (uid != null) _loadCustomLogo(uid, force: true);
+  }
+
+  Future<void> _loadCustomLogo(String uid, {bool force = false}) async {
+    if (!force && _loadedLogoUid == uid) return;
+    _loadedLogoUid = uid;
+    final bytes = await CustomBrandLogoHelper.loadLogoBytes(uid);
+    if (!mounted) return;
+    setState(() => _customBrandLogoBytes = bytes);
+  }
+
+  @override
   void dispose() {
+    CustomBrandLogoHelper.logoVersion.removeListener(_onLogoVersionChanged);
     _headlineController.dispose();
     _subHeadingController.dispose();
     _bodyController.dispose();
@@ -700,6 +725,8 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
       _bodyController.clear();
       _selectedFont = AppConstants.teluguFonts.first;
       _selectedTemplate = PosterTemplate.paperCut;
+      _headlineFontSize = 20;
+      _headlineColor = null;
     });
   }
 
@@ -864,6 +891,10 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
           ),
         ),
       );
+    }
+
+    if (user != null && user.isPosterMaker) {
+      _loadCustomLogo(user.uid);
     }
 
     final isLockedLocation = user != null &&
@@ -1096,8 +1127,14 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                             user!.customBrandName.trim().isNotEmpty)
                         ? user.customBrandName.trim()
                         : 'నవనిధి లోకల్ న్యూస్',
+                    showNavanidhiBranding: !(user?.isPosterMaker ?? false),
+                    customLogoBytes: (user?.isPosterMaker == true)
+                        ? _customBrandLogoBytes
+                        : null,
                     headlineStyle: headlineStyle,
                     bodyStyle: bodyStyle,
+                    headlineFontSize: _headlineFontSize,
+                    headlineColor: _headlineColor,
                     onTapEmptyPhoto: () => _pickPhoto(),
                     onTapSecondPhoto: () => _pickPhoto(isSecond: true),
                   ),
@@ -1539,6 +1576,85 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                           context: context,
                           hintText: 'ముఖ్య వార్త హెడ్‌లైన్ రాయండి...',
                         ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Text(
+                            'సైజు:',
+                            style: GoogleFonts.notoSansTelugu(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: p.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          for (final sz in [18.0, 20.0, 22.0, 25.0])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 5),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(6),
+                                onTap: () =>
+                                    setState(() => _headlineFontSize = sz),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _headlineFontSize == sz
+                                        ? EditorialColors.breakingCrimson
+                                        : p.card,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: _headlineFontSize == sz
+                                          ? EditorialColors.breakingCrimson
+                                          : p.outlineVariant,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '${sz.toInt()}',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: _headlineFontSize == sz
+                                          ? Colors.white
+                                          : p.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          const Spacer(),
+                          for (final c in <Color?>[
+                            null,
+                            const Color(0xFFB91C1C),
+                            const Color(0xFF1E3A8A),
+                            const Color(0xFF047857),
+                            const Color(0xFF6B21A8),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(left: 5),
+                              child: GestureDetector(
+                                onTap: () =>
+                                    setState(() => _headlineColor = c),
+                                child: Container(
+                                  width: 22,
+                                  height: 22,
+                                  decoration: BoxDecoration(
+                                    color: c ?? const Color(0xFF111827),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: _headlineColor == c
+                                          ? EditorialColors.pressGold
+                                          : Colors.white54,
+                                      width: _headlineColor == c ? 2.5 : 1,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 12),
                       _fieldLabel(p, 'Sub-Heading'),

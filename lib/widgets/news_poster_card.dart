@@ -49,6 +49,10 @@ class NewsPosterCard extends StatelessWidget {
   final ValueChanged<Offset>? onDragPhoto1;
   final ValueChanged<Offset>? onDragPhoto2;
   final ValueChanged<bool>? onDragStateChanged;
+  final bool showNavanidhiBranding;
+  final Uint8List? customLogoBytes;
+  final double? headlineFontSize;
+  final Color? headlineColor;
 
   const NewsPosterCard({
     super.key,
@@ -76,6 +80,10 @@ class NewsPosterCard extends StatelessWidget {
     this.onDragPhoto1,
     this.onDragPhoto2,
     this.onDragStateChanged,
+    this.showNavanidhiBranding = true,
+    this.customLogoBytes,
+    this.headlineFontSize,
+    this.headlineColor,
   });
 
   Widget _buildSinglePhoto({
@@ -238,32 +246,42 @@ class NewsPosterCard extends StatelessWidget {
     final place = [mandal, district].where((s) => s.isNotEmpty).join(', ');
 
     return Container(
-      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFFD6CFC2),
-        borderRadius: BorderRadius.circular(10),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: const Color(0xFFCBD5E1), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.18),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
-      child: Container(
-        decoration: BoxDecoration(
-          color: const Color(0xFFFDF8EC),
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: const Color(0xFF8C8270), width: 1.2),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.28),
-              blurRadius: 10,
-              offset: const Offset(2, 5),
-            ),
-          ],
-        ),
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Newspaper Masthead
-            Row(
-              children: [
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Newspaper Masthead
+          Row(
+            children: [
+              if (showNavanidhiBranding)
+                Image.asset(
+                  'assets/images/navanidhi_wordmark.png',
+                  height: 44,
+                  fit: BoxFit.contain,
+                )
+              else if (customLogoBytes != null)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 190, maxHeight: 44),
+                  child: Image.memory(
+                    customLogoBytes!,
+                    height: 44,
+                    fit: BoxFit.contain,
+                  ),
+                )
+              else
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -279,30 +297,46 @@ class NewsPosterCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Spacer(),
-                Text(
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
                   place.isEmpty ? today : '$place • $today',
+                  textAlign: TextAlign.right,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Color(0xFF4B5563),
                     fontSize: 10.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
+          ),
             const SizedBox(height: 5),
             Container(height: 2, color: Colors.black87),
             const SizedBox(height: 2),
             Container(height: 0.8, color: Colors.black54),
             const SizedBox(height: 8),
 
-            // Bold Newspaper Headline
-            Text(
+            // Soft ice-blue news content area (like modern e-paper clipping)
+            Container(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFE),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Bold Newspaper Headline
+                  Text(
               headline.isEmpty ? 'వార్త హెడ్‌లైన్ ఇక్కడ కనిపిస్తుంది' : headline,
               textAlign: TextAlign.center,
               style: (headlineStyle ?? const TextStyle()).copyWith(
-                color: const Color(0xFF111827),
-                fontSize: 20,
+                color: headlineColor ?? const Color(0xFF111827),
+                fontSize: headlineFontSize ?? 20,
                 fontWeight: FontWeight.w900,
                 height: 1.25,
               ),
@@ -332,31 +366,60 @@ class NewsPosterCard extends StatelessWidget {
             const SizedBox(height: 10),
 
             // Newsprint Body Text with authentic dateline (Mandal, Date, Reporter)
-            Text.rich(
-              TextSpan(
-                style: (bodyStyle ?? const TextStyle()).copyWith(
-                  color: const Color(0xFF111827),
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  height: 1.55,
-                ),
-                children: [
-                  TextSpan(
-                    text:
-                        '${mandal.isNotEmpty ? mandal : district}, $today (${reporterName.isNotEmpty ? reporterName : 'రిపోర్టర్'}): ',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF111827),
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                if (showNavanidhiBranding || customLogoBytes != null)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Center(
+                        child: Opacity(
+                          opacity: 0.09,
+                          child: showNavanidhiBranding
+                              ? Image.asset(
+                                  'assets/images/navanidhi_wordmark.png',
+                                  width: 250,
+                                  fit: BoxFit.contain,
+                                )
+                              : Image.memory(
+                                  customLogoBytes!,
+                                  width: 250,
+                                  fit: BoxFit.contain,
+                                ),
+                        ),
+                      ),
                     ),
                   ),
+                Text.rich(
                   TextSpan(
-                    text: bodyText.isEmpty
-                        ? 'వార్త వివరాలు ఇక్కడ కనిపిస్తాయి...'
-                        : bodyText,
+                    style: (bodyStyle ?? const TextStyle()).copyWith(
+                      color: const Color(0xFF111827),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      height: 1.55,
+                    ),
+                    children: [
+                      TextSpan(
+                        text:
+                            '${mandal.isNotEmpty ? mandal : district}, $today (${reporterName.isNotEmpty ? reporterName : 'రిపోర్టర్'}): ',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF111827),
+                        ),
+                      ),
+                      TextSpan(
+                        text: bodyText.isEmpty
+                            ? 'వార్త వివరాలు ఇక్కడ కనిపిస్తాయి...'
+                            : bodyText,
+                      ),
+                    ],
                   ),
+                  textAlign: TextAlign.start,
+                ),
+              ],
+            ),
                 ],
               ),
-              textAlign: TextAlign.start,
             ),
             const SizedBox(height: 10),
             Container(height: 1, color: Colors.black38),
@@ -387,7 +450,7 @@ class NewsPosterCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (reporterPhone.isNotEmpty)
+                if (!showNavanidhiBranding && reporterPhone.isNotEmpty)
                   Text(
                     '📞 $reporterPhone',
                     style: const TextStyle(
@@ -400,7 +463,6 @@ class NewsPosterCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 
@@ -526,13 +588,16 @@ class NewsPosterCard extends StatelessWidget {
                   child: Text(
                     headline.isEmpty ? 'హెడ్‌లైన్ ఇక్కడ కనిపిస్తుంది' : headline,
                     textAlign: TextAlign.center,
-                    style: headlineStyle ??
-                        const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                          height: 1.3,
-                        ),
+                    style: (headlineStyle ??
+                            const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                              height: 1.3,
+                            ))
+                        .copyWith(
+                      fontSize: headlineFontSize ?? 17,
+                      color: headlineColor ?? Colors.white,
+                    ),
                   ),
                 ),
                 if (subHeading.isNotEmpty)
@@ -619,7 +684,7 @@ class NewsPosterCard extends StatelessWidget {
                           fontSize: 11.5,
                         ),
                       ),
-                      if (reporterPhone.isNotEmpty)
+                      if (!showNavanidhiBranding && reporterPhone.isNotEmpty)
                         Row(
                           children: [
                             const Icon(
