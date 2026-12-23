@@ -307,6 +307,19 @@ export default function AdminDashboardPage() {
   const [selectedReporterUid, setSelectedReporterUid] = useState<string | null>(null);
   const [subBusyUid, setSubBusyUid] = useState<string | null>(null);
   const [photoBusyUid, setPhotoBusyUid] = useState<string | null>(null);
+  const [editProfileState, setEditProfileState] = useState<{
+    uid: string;
+    name: string;
+    email: string;
+    phone: string;
+    designation: string;
+    district: string;
+    mandal: string;
+    accountType: "public_reporter" | "poster_maker";
+    customBrandName: string;
+    busy: boolean;
+    error: string;
+  } | null>(null);
   const [cropState, setCropState] = useState<{
     uid: string;
     objectUrl: string;
@@ -785,6 +798,65 @@ export default function AdminDashboardPage() {
       offsetX: Math.max(-maxX, Math.min(maxX, offsetX)),
       offsetY: Math.max(-maxY, Math.min(maxY, offsetY)),
     };
+  }
+
+  function openEditProfile(r: ReporterItem) {
+    setEditProfileState({
+      uid: r.uid,
+      name: r.name,
+      email: r.email,
+      phone: r.phone,
+      designation: r.designation || "News Reporter",
+      district: r.district,
+      mandal: r.mandal,
+      accountType:
+        r.accountType === "poster_maker" ? "poster_maker" : "public_reporter",
+      customBrandName: r.customBrandName || "",
+      busy: false,
+      error: "",
+    });
+  }
+
+  async function saveEditProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editProfileState) return;
+    setEditProfileState((prev) => (prev ? { ...prev, busy: true, error: "" } : prev));
+    try {
+      const res = await api(`/admin/reporters/${editProfileState.uid}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: editProfileState.name,
+          email: editProfileState.email,
+          phone: editProfileState.phone,
+          designation: editProfileState.designation,
+          district: editProfileState.district,
+          mandal: editProfileState.mandal,
+          accountType: editProfileState.accountType,
+          customBrandName: editProfileState.customBrandName,
+        }),
+      });
+      if (res?.reporter) {
+        setReporters((prev) =>
+          prev.map((item) =>
+            item.uid === editProfileState.uid ? res.reporter : item
+          )
+        );
+      }
+      setEditProfileState(null);
+      setSubFeedback("Reporter profile updated successfully.");
+      setSubFeedbackIsError(false);
+      await loadAll(token);
+    } catch (err: unknown) {
+      setEditProfileState((prev) =>
+        prev
+          ? {
+              ...prev,
+              busy: false,
+              error: err instanceof Error ? err.message : "Failed to update profile",
+            }
+          : prev
+      );
+    }
   }
 
   function openPhotoCropper(uid: string, file: File) {
@@ -1817,11 +1889,225 @@ export default function AdminDashboardPage() {
                               : "Change Profile Photo"}
                           </span>
                         </label>
+                        <button
+                          type="button"
+                          onClick={() => openEditProfile(r)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-amber-600/50 text-amber-300 text-xs font-semibold transition-colors duration-300 cursor-pointer"
+                        >
+                          <span>Edit Profile</span>
+                        </button>
                       </div>
                     </div>
                   </div>
                 );
               })()}
+
+              {editProfileState && (
+                <div
+                  className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+                  onClick={() => setEditProfileState(null)}
+                >
+                  <form
+                    onSubmit={saveEditProfile}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-md rounded-2xl bg-[#181818] border border-[#272727] p-5 flex flex-col gap-3.5 shadow-2xl max-h-[90vh] overflow-y-auto"
+                  >
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-sm font-semibold text-white">
+                        Edit Reporter Profile
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() => setEditProfileState(null)}
+                        className="p-1.5 rounded-lg bg-[#1F1F1F] text-neutral-300 cursor-pointer"
+                      >
+                        <Icon name="x" className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className="text-xs text-neutral-400 block mb-1">
+                          Full Name
+                        </label>
+                        <input
+                          required
+                          value={editProfileState.name}
+                          onChange={(e) =>
+                            setEditProfileState((prev) =>
+                              prev ? { ...prev, name: e.target.value } : prev
+                            )
+                          }
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-neutral-400 block mb-1">
+                          Email
+                        </label>
+                        <input
+                          type="email"
+                          required
+                          value={editProfileState.email}
+                          onChange={(e) =>
+                            setEditProfileState((prev) =>
+                              prev ? { ...prev, email: e.target.value } : prev
+                            )
+                          }
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-neutral-400 block mb-1">
+                          Mobile (10 digits)
+                        </label>
+                        <input
+                          required
+                          value={editProfileState.phone}
+                          onChange={(e) =>
+                            setEditProfileState((prev) =>
+                              prev ? { ...prev, phone: e.target.value } : prev
+                            )
+                          }
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-neutral-400 block mb-1">
+                          Designation
+                        </label>
+                        <input
+                          value={editProfileState.designation}
+                          onChange={(e) =>
+                            setEditProfileState((prev) =>
+                              prev
+                                ? { ...prev, designation: e.target.value }
+                                : prev
+                            )
+                          }
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-neutral-400 block mb-1">
+                          Account Type
+                        </label>
+                        <select
+                          value={editProfileState.accountType}
+                          onChange={(e) =>
+                            setEditProfileState((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    accountType:
+                                      e.target.value === "poster_maker"
+                                        ? "poster_maker"
+                                        : "public_reporter",
+                                  }
+                                : prev
+                            )
+                          }
+                          className={inputClass}
+                        >
+                          <option value="public_reporter">Public Reporter</option>
+                          <option value="poster_maker">Poster Maker</option>
+                        </select>
+                      </div>
+                      {editProfileState.accountType === "poster_maker" && (
+                        <div className="sm:col-span-2">
+                          <label className="text-xs text-neutral-400 block mb-1">
+                            Custom Brand Name
+                          </label>
+                          <input
+                            value={editProfileState.customBrandName}
+                            onChange={(e) =>
+                              setEditProfileState((prev) =>
+                                prev
+                                  ? { ...prev, customBrandName: e.target.value }
+                                  : prev
+                              )
+                            }
+                            className={inputClass}
+                          />
+                        </div>
+                      )}
+                      <div>
+                        <label className="text-xs text-neutral-400 block mb-1">
+                          District
+                        </label>
+                        <select
+                          value={editProfileState.district}
+                          onChange={(e) => {
+                            const d = e.target.value;
+                            const firstMandal =
+                              locations.find((l) => l.district === d)?.mandal ||
+                              "";
+                            setEditProfileState((prev) =>
+                              prev
+                                ? { ...prev, district: d, mandal: firstMandal }
+                                : prev
+                            );
+                          }}
+                          className={inputClass}
+                        >
+                          {Array.from(new Set(locations.map((l) => l.district))).map(
+                            (d) => (
+                              <option key={d} value={d}>
+                                {d}
+                              </option>
+                            )
+                          )}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs text-neutral-400 block mb-1">
+                          Mandal
+                        </label>
+                        <select
+                          value={editProfileState.mandal}
+                          onChange={(e) =>
+                            setEditProfileState((prev) =>
+                              prev ? { ...prev, mandal: e.target.value } : prev
+                            )
+                          }
+                          className={inputClass}
+                        >
+                          {locations
+                            .filter((l) => l.district === editProfileState.district)
+                            .map((l) => (
+                              <option key={l.id} value={l.mandal}>
+                                {l.mandal}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {editProfileState.error && (
+                      <p className="text-xs text-red-400">
+                        {editProfileState.error}
+                      </p>
+                    )}
+
+                    <div className="flex justify-end gap-2 pt-2 border-t border-[#272727]">
+                      <button
+                        type="button"
+                        onClick={() => setEditProfileState(null)}
+                        className="px-3.5 py-2 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-[#313131] text-xs font-semibold text-neutral-200 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={editProfileState.busy}
+                        className="px-3.5 py-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 text-xs font-semibold text-white cursor-pointer"
+                      >
+                        {editProfileState.busy ? "Saving..." : "Save Changes"}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
 
               {cropState && (
                 <div

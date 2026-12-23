@@ -634,6 +634,91 @@ adminRoutes.patch("/admin/reporters/:uid/photo", async (c) => {
   return c.json({ reporter: mapUserRow(rows[0], true) });
 });
 
+adminRoutes.patch("/admin/reporters/:uid", async (c) => {
+  const adminUid = await requireAdmin(c.req.header("Authorization"));
+  if (!adminUid) return c.json({ error: "Admin access required" }, 403);
+
+  const uid = c.req.param("uid");
+  const body = await c.req
+    .json<{
+      name?: string;
+      email?: string;
+      phone?: string;
+      designation?: string;
+      district?: string;
+      mandal?: string;
+      accountType?: string;
+      customBrandName?: string;
+    }>()
+    .catch(() => null);
+
+  if (!body) return c.json({ error: "Invalid request body" }, 400);
+
+  const name = sanitizeText(body.name || "", 120);
+  const email = (body.email || "").trim().toLowerCase();
+  const phone = (body.phone || "").replace(/\D/g, "").slice(-10);
+  const designation = sanitizeText(body.designation || "News Reporter", 80);
+  const district = sanitizeText(body.district || "", 80);
+  const mandal = sanitizeText(body.mandal || "", 80);
+  const accountType =
+    body.accountType === "poster_maker" ? "poster_maker" : "public_reporter";
+  const customBrandName =
+    accountType === "poster_maker"
+      ? sanitizeText(body.customBrandName || "", 80)
+      : "";
+
+  if (!name || !email || !email.includes("@") || phone.length < 10) {
+    return c.json(
+      { error: "Valid name, email, and 10-digit phone are required" },
+      400
+    );
+  }
+
+  const dup = await pool.query(
+    `SELECT uid FROM users WHERE LOWER(email) = LOWER($1) AND uid <> $2 LIMIT 1`,
+    [email, uid]
+  );
+  if (dup.rows.length > 0) {
+    return c.json({ error: "Email already in use by another account" }, 409);
+  }
+
+  const { rows } = await pool.query(
+    `UPDATE users
+     SET name = $1,
+         email = $2,
+         phone = $3,
+         designation = $4,
+         district = $5,
+         mandal = $6,
+         account_type = $7,
+         custom_brand_name = $8
+     WHERE uid = $9 AND role = 'reporter'
+     RETURNING uid, email, name, designation, phone, photo_url, district, mandal, role,
+               is_subscribed, subscription_expiry, aadhar_front_url, aadhar_back_url,
+               payment_proof_url, payment_plan, approval_status, created_at, terms_accepted_at, terms_version,
+               account_type, custom_brand_name`,
+    [
+      name,
+      email,
+      phone,
+      designation,
+      district,
+      mandal,
+      accountType,
+      customBrandName,
+      uid,
+    ]
+  );
+  if (rows.length === 0) return c.json({ error: "Reporter not found" }, 404);
+
+  await pool.query(
+    `UPDATE news_posts SET reporter_name = $1 WHERE reporter_uid = $2`,
+    [name, uid]
+  );
+  await redisBumpVersion("ver:news");
+  return c.json({ reporter: mapUserRow(rows[0], true) });
+});
+
 adminRoutes.put("/admin/app-version", async (c) => {
   if (!(await isAuthorizedCleanup(c.req.header("Authorization")))) {
     return c.json({ error: "Unauthorized" }, 403);
