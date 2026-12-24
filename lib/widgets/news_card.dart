@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/utils/custom_brand_logo_helper.dart';
 import '../core/utils/news_share_helper.dart';
 import '../models/news_post.dart';
 import '../screens/home/news_detail_screen.dart';
@@ -10,12 +11,16 @@ class NewsCard extends StatelessWidget {
   final NewsPost post;
   final bool isHighlighted;
   final VoidCallback? onOpenSharedView;
+  final double? headlineFontSize;
+  final Color? headlineColor;
 
   const NewsCard({
     super.key,
     required this.post,
     this.isHighlighted = false,
     this.onOpenSharedView,
+    this.headlineFontSize,
+    this.headlineColor,
   });
 
   PosterTemplate _resolveTemplate() {
@@ -80,6 +85,12 @@ class NewsCard extends StatelessWidget {
                 reporterPhotoUrl: post.reporterPhotoUrl,
                 template: template,
                 brandName: post.displayBrand,
+                showNavanidhiBranding: post.isPublicFeed,
+                customLogoBytes: !post.isPublicFeed
+                    ? CustomBrandLogoHelper.currentLogoBytes.value
+                    : null,
+                headlineFontSize: headlineFontSize,
+                headlineColor: headlineColor,
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

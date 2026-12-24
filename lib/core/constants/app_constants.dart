@@ -48,7 +48,7 @@ class AppConstants {
   // Must match build number (+N) in pubspec.yaml for OTA update comparison
   static const int currentAppBuildNumber = int.fromEnvironment(
     'APP_BUILD_NUMBER',
-    defaultValue: 11,
+    defaultValue: 12,
   );
 
   // Public web base URL:

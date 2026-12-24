@@ -49,33 +49,12 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
   PosterTemplate _selectedTemplate = PosterTemplate.paperCut;
   double _headlineFontSize = 20;
   Color? _headlineColor;
-  Uint8List? _customBrandLogoBytes;
   String? _loadedLogoUid;
   String? _selectedDistrict;
   String? _selectedMandal;
 
   @override
-  void initState() {
-    super.initState();
-    CustomBrandLogoHelper.logoVersion.addListener(_onLogoVersionChanged);
-  }
-
-  void _onLogoVersionChanged() {
-    final uid = context.read<AppAuthProvider>().userProfile?.uid;
-    if (uid != null) _loadCustomLogo(uid, force: true);
-  }
-
-  Future<void> _loadCustomLogo(String uid, {bool force = false}) async {
-    if (!force && _loadedLogoUid == uid) return;
-    _loadedLogoUid = uid;
-    final bytes = await CustomBrandLogoHelper.loadLogoBytes(uid);
-    if (!mounted) return;
-    setState(() => _customBrandLogoBytes = bytes);
-  }
-
-  @override
   void dispose() {
-    CustomBrandLogoHelper.logoVersion.removeListener(_onLogoVersionChanged);
     _headlineController.dispose();
     _subHeadingController.dispose();
     _bodyController.dispose();
@@ -355,7 +334,13 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: RepaintBoundary(
                   key: previewCardKey,
-                  child: IgnorePointer(child: NewsCard(post: previewPost)),
+                  child: IgnorePointer(
+                    child: NewsCard(
+                      post: previewPost,
+                      headlineFontSize: _headlineFontSize,
+                      headlineColor: _headlineColor,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -893,8 +878,9 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
       );
     }
 
-    if (user != null && user.isPosterMaker) {
-      _loadCustomLogo(user.uid);
+    if (user != null && user.isPosterMaker && _loadedLogoUid != user.uid) {
+      _loadedLogoUid = user.uid;
+      CustomBrandLogoHelper.loadLogoBytes(user.uid);
     }
 
     final isLockedLocation = user != null &&
@@ -1087,57 +1073,59 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                 ),
                 RepaintBoundary(
                   key: _posterKey,
-                  child: AnimatedBuilder(
-                    animation: Listenable.merge([
-                      _headlineController,
-                      _subHeadingController,
-                      _bodyController,
-                    ]),
-                    builder: (_, _) => NewsPosterCard(
-                      headline: _headlineController.text,
-                      subHeading: _subHeadingController.text,
-                      bodyText: _bodyController.text,
-                      imageBytes: _selectedImageBytes,
-                      secondImageBytes: _secondImageBytes,
-                      photoLayout: _photoLayout,
-                      photo1Alignment: _photo1Alignment,
-                      photo2Alignment: _photo2Alignment,
-                      onDragPhoto1: (delta) => setState(() {
-                        _photo1Alignment =
-                            _adjustAlignment(_photo1Alignment, delta);
-                      }),
-                      onDragPhoto2: (delta) => setState(() {
-                        _photo2Alignment =
-                            _adjustAlignment(_photo2Alignment, delta);
-                      }),
-                      onDragStateChanged: (dragging) {
-                        if (_isDraggingPhoto != dragging) {
-                          setState(() => _isDraggingPhoto = dragging);
-                        }
-                      },
-                      district: activeDistrict,
-                      mandal: activeMandal,
-                      reporterName: user?.name ?? 'Reporter Name',
-                      reporterDesignation:
-                          user?.designation ?? 'News Reporter',
-                      reporterPhone: user?.phone ?? '',
-                    reporterPhotoUrl: user?.photoUrl,
-                    template: _selectedTemplate,
-                    brandName: (user?.isPosterMaker == true &&
-                            user!.customBrandName.trim().isNotEmpty)
-                        ? user.customBrandName.trim()
-                        : 'నవనిధి లోకల్ న్యూస్',
-                    showNavanidhiBranding: !(user?.isPosterMaker ?? false),
-                    customLogoBytes: (user?.isPosterMaker == true)
-                        ? _customBrandLogoBytes
-                        : null,
-                    headlineStyle: headlineStyle,
-                    bodyStyle: bodyStyle,
-                    headlineFontSize: _headlineFontSize,
-                    headlineColor: _headlineColor,
-                    onTapEmptyPhoto: () => _pickPhoto(),
-                    onTapSecondPhoto: () => _pickPhoto(isSecond: true),
-                  ),
+                  child: ValueListenableBuilder<Uint8List?>(
+                    valueListenable: CustomBrandLogoHelper.currentLogoBytes,
+                    builder: (_, customLogo, _) => AnimatedBuilder(
+                      animation: Listenable.merge([
+                        _headlineController,
+                        _subHeadingController,
+                        _bodyController,
+                      ]),
+                      builder: (_, _) => NewsPosterCard(
+                        headline: _headlineController.text,
+                        subHeading: _subHeadingController.text,
+                        bodyText: _bodyController.text,
+                        imageBytes: _selectedImageBytes,
+                        secondImageBytes: _secondImageBytes,
+                        photoLayout: _photoLayout,
+                        photo1Alignment: _photo1Alignment,
+                        photo2Alignment: _photo2Alignment,
+                        onDragPhoto1: (delta) => setState(() {
+                          _photo1Alignment =
+                              _adjustAlignment(_photo1Alignment, delta);
+                        }),
+                        onDragPhoto2: (delta) => setState(() {
+                          _photo2Alignment =
+                              _adjustAlignment(_photo2Alignment, delta);
+                        }),
+                        onDragStateChanged: (dragging) {
+                          if (_isDraggingPhoto != dragging) {
+                            setState(() => _isDraggingPhoto = dragging);
+                          }
+                        },
+                        district: activeDistrict,
+                        mandal: activeMandal,
+                        reporterName: user?.name ?? 'Reporter Name',
+                        reporterDesignation:
+                            user?.designation ?? 'News Reporter',
+                        reporterPhone: user?.phone ?? '',
+                      reporterPhotoUrl: user?.photoUrl,
+                      template: _selectedTemplate,
+                      brandName: (user?.isPosterMaker == true &&
+                              user!.customBrandName.trim().isNotEmpty)
+                          ? user.customBrandName.trim()
+                          : 'నవనిధి లోకల్ న్యూస్',
+                      showNavanidhiBranding: !(user?.isPosterMaker ?? false),
+                      customLogoBytes:
+                          (user?.isPosterMaker == true) ? customLogo : null,
+                      headlineStyle: headlineStyle,
+                      bodyStyle: bodyStyle,
+                      headlineFontSize: _headlineFontSize,
+                      headlineColor: _headlineColor,
+                      onTapEmptyPhoto: () => _pickPhoto(),
+                      onTapSecondPhoto: () => _pickPhoto(isSecond: true),
+                    ),
+                    ),
                   ),
                 ),
 
