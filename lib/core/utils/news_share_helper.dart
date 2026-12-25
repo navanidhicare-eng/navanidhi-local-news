@@ -1,9 +1,11 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../models/news_post.dart';
@@ -47,7 +49,8 @@ class NewsShareHelper {
           orElse: () => PosterTemplate.paperCut,
         );
     final url = buildNewsUrl(post.postId);
-    final shareText = 'మరిన్ని వార్తల కోసం ఈ లింక్ క్లిక్ చేయండి:\n$url';
+    final shareText =
+        '${post.headline}\n\nపూర్తి వార్త కోసం ఈ లింక్ క్లిక్ చేయండి:\n$url';
 
     final imageBytes = await _loadImageBytes(post.imageUrl);
     Uint8List? posterPng;
@@ -62,17 +65,23 @@ class NewsShareHelper {
     }
 
     if (posterPng != null && posterPng.isNotEmpty) {
+      XFile shareFile;
+      if (!kIsWeb) {
+        final dir = await getTemporaryDirectory();
+        final file = File('${dir.path}/news_poster_${post.postId}.png');
+        await file.writeAsBytes(posterPng, flush: true);
+        shareFile = XFile(file.path, mimeType: 'image/png');
+      } else {
+        shareFile = XFile.fromData(
+          posterPng,
+          mimeType: 'image/png',
+          name: 'news_poster_${post.postId}.png',
+        );
+      }
       await SharePlus.instance.share(
         ShareParams(
-          files: [
-            XFile.fromData(
-              posterPng,
-              mimeType: 'image/png',
-              name: 'news_poster_${post.postId}.png',
-            ),
-          ],
+          files: [shareFile],
           text: shareText,
-          subject: post.headline,
         ),
       );
       return;
@@ -102,6 +111,11 @@ class NewsShareHelper {
     }
     if (!context.mounted) return null;
 
+    final int shareBodyMaxLines =
+        (post.subHeading.trim().isEmpty && post.headline.trim().length <= 45)
+            ? 5
+            : 4;
+
     final boundaryKey = GlobalKey();
     final entry = OverlayEntry(
       builder: (_) => Positioned(
@@ -122,7 +136,13 @@ class NewsShareHelper {
                 mandal: post.mandal,
                 reporterName: post.reporterName,
                 reporterPhone: post.reporterPhone,
+                reporterPhotoUrl: post.reporterPhotoUrl,
                 template: template,
+                brandName: post.displayBrand,
+                showNavanidhiBranding: post.isPublicFeed,
+                publishedAt: post.createdAt,
+                bodyMaxLines: shareBodyMaxLines,
+                maxPhotoHeight: 215,
               ),
             ),
           ),

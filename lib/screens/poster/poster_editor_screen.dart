@@ -564,9 +564,11 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
           ),
         ),
       );
+      if (mounted) _resetEditor();
       return;
     }
 
+    final sharedTemplate = _selectedTemplate;
     final post = await news.publishNews(
       headline: _headlineController.text,
       subHeading: _subHeadingController.text,
@@ -583,6 +585,7 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
 
     if (!mounted) return;
     if (post != null) {
+      _resetEditor();
       await showDialog<void>(
         context: context,
         builder: (dlgCtx) => Dialog(
@@ -642,7 +645,7 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                       NewsShareHelper.shareNewsLink(
                         context,
                         post,
-                        template: _selectedTemplate,
+                        template: sharedTemplate,
                       );
                     },
                     style: ElevatedButton.styleFrom(

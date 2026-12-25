@@ -123,6 +123,7 @@ export default function NewsFeedClient({
   const [ads, setAds] = useState<WebAd[]>(initialAds);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [sharingPostId, setSharingPostId] = useState<string | null>(null);
 
   useEffect(() => {
     if (highlightedPost?.postId) {
@@ -191,9 +192,232 @@ export default function NewsFeedClient({
     return posts.filter((p) => p.postId !== highlightedPost.postId);
   }, [posts, highlightedPost]);
 
-  function shareOnWhatsApp(post: WebNewsPost) {
+  async function loadCanvasImg(src: string): Promise<HTMLImageElement | null> {
+    if (!src) return null;
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
+  function wrapCanvasLines(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    maxWidth: number
+  ): string[] {
+    const lines: string[] = [];
+    for (const para of text.split(/\r?\n/)) {
+      const words = para.trim().split(/\s+/).filter(Boolean);
+      if (words.length === 0) continue;
+      let line = "";
+      for (const w of words) {
+        const test = line ? `${line} ${w}` : w;
+        if (ctx.measureText(test).width > maxWidth && line) {
+          lines.push(line);
+          line = w;
+        } else {
+          line = test;
+        }
+      }
+      if (line) lines.push(line);
+    }
+    return lines;
+  }
+
+  async function buildSharePosterFile(post: WebNewsPost): Promise<File | null> {
+    try {
+      await document.fonts.ready;
+      const W = 840;
+      const pad = 28;
+      const innerW = W - pad * 2;
+      const boxPad = 20;
+      const boxW = innerW - boxPad * 2;
+
+      const logoImg = await loadCanvasImg("/images/navanidhi_wordmark.png");
+      const photoSrc = post.imageUrl
+        ? post.imageUrl.startsWith(window.location.origin) ||
+          post.imageUrl.startsWith("/") ||
+          post.imageUrl.startsWith("data:")
+          ? post.imageUrl
+          : `/api/media/proxy?url=${encodeURIComponent(post.imageUrl)}`
+        : "";
+      const photoImg = photoSrc ? await loadCanvasImg(photoSrc) : null;
+
+      const mCanvas = document.createElement("canvas");
+      const mCtx = mCanvas.getContext("2d");
+      if (!mCtx) return null;
+
+      mCtx.font = '800 38px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      const headLines = wrapCanvasLines(mCtx, post.headline, boxW).slice(0, 3);
+      mCtx.font = '700 26px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      const subLines = post.subHeading
+        ? wrapCanvasLines(mCtx, post.subHeading, boxW).slice(0, 2)
+        : [];
+
+      const dateStr = new Date(post.createdAt).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+      const dateline = `${post.mandal || post.district}, ${dateStr} (నవనిధి): `;
+      const fullBody = `${dateline}${post.bodyText || ""}`;
+      mCtx.font = '500 28px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      const maxBodyLines = subLines.length === 0 && headLines.length <= 2 ? 5 : 4;
+      const allBodyLines = wrapCanvasLines(mCtx, fullBody, boxW);
+      const bodyLines = allBodyLines.slice(0, maxBodyLines);
+      if (allBodyLines.length > maxBodyLines && bodyLines.length > 0) {
+        bodyLines[bodyLines.length - 1] = `${bodyLines[bodyLines.length - 1].replace(/\s+\S*$/, "")}...`;
+      }
+
+      let photoDrawW = boxW;
+      let photoDrawH = 0;
+      if (photoImg && photoImg.width > 0 && photoImg.height > 0) {
+        const maxPhotoH = 420;
+        const scale = Math.min(boxW / photoImg.width, maxPhotoH / photoImg.height);
+        photoDrawW = Math.round(photoImg.width * scale);
+        photoDrawH = Math.round(photoImg.height * scale);
+      }
+
+      const mastheadH = 96;
+      const headH = headLines.length * 48;
+      const subH = subLines.length > 0 ? subLines.length * 34 + 8 : 0;
+      const photoBlockH = photoDrawH > 0 ? photoDrawH + 18 : 0;
+      const bodyH = bodyLines.length * 42;
+      const boxH = boxPad + headH + subH + 16 + photoBlockH + bodyH + boxPad;
+      const footerH = 74;
+      const H = pad + mastheadH + boxH + 18 + footerH + pad;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
+
+      let y = pad;
+      if (logoImg && logoImg.height > 0) {
+        const lh = 72;
+        const lw = Math.round((logoImg.width * lh) / logoImg.height);
+        ctx.drawImage(logoImg, pad, y, lw, lh);
+      }
+      ctx.fillStyle = "#4b5563";
+      ctx.font = '600 21px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = "right";
+      ctx.fillText(`${post.mandal}, ${post.district} • ${dateStr}`, W - pad, y + 44);
+      ctx.textAlign = "left";
+
+      y += 82;
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(pad, y, innerW, 4);
+      ctx.fillStyle = "#6b7280";
+      ctx.fillRect(pad, y + 8, innerW, 1.5);
+      y += 18;
+
+      ctx.fillStyle = "#f8fafe";
+      ctx.beginPath();
+      ctx.roundRect(pad, y, innerW, boxH, 14);
+      ctx.fill();
+
+      let by = y + boxPad;
+      ctx.fillStyle = "#111827";
+      ctx.font = '800 38px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = "center";
+      for (const line of headLines) {
+        ctx.fillText(line, W / 2, by + 34);
+        by += 48;
+      }
+      if (subLines.length > 0) {
+        by += 4;
+        ctx.fillStyle = "#b91c1c";
+        ctx.font = '700 26px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+        for (const line of subLines) {
+          ctx.fillText(line, W / 2, by + 24);
+          by += 34;
+        }
+      }
+      by += 16;
+
+      if (photoImg && photoDrawH > 0) {
+        const px = Math.round((W - photoDrawW) / 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(px, by, photoDrawW, photoDrawH);
+        ctx.drawImage(photoImg, px, by, photoDrawW, photoDrawH);
+        ctx.strokeStyle = "#4b5563";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px, by, photoDrawW, photoDrawH);
+        by += photoDrawH + 18;
+      }
+
+      if (logoImg && logoImg.height > 0 && bodyH > 0) {
+        const wmW = 440;
+        const wmH = Math.round((logoImg.height * wmW) / logoImg.width);
+        ctx.save();
+        ctx.globalAlpha = 0.09;
+        ctx.drawImage(logoImg, (W - wmW) / 2, by + (bodyH - wmH) / 2, wmW, wmH);
+        ctx.restore();
+      }
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#111827";
+      ctx.font = '500 28px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      for (const line of bodyLines) {
+        ctx.fillText(line, pad + boxPad, by + 28);
+        by += 42;
+      }
+
+      y += boxH + 18;
+      ctx.fillStyle = "#d1d5db";
+      ctx.fillRect(pad, y, innerW, 2);
+      ctx.fillStyle = "#111827";
+      ctx.font = '700 23px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(`రిపోర్టర్: ${post.reporterName}`, pad, y + 42);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), "image/png")
+      );
+      if (!blob) return null;
+      return new File([blob], `navanidhi_${post.postId}.png`, {
+        type: "image/png",
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  async function shareOnWhatsApp(post: WebNewsPost) {
     const shareUrl = `${window.location.origin}/news/${post.postId}`;
-    const text = `${post.headline}\n\nమరిన్ని వార్తల కోసం ఈ లింక్ క్లిక్ చేయండి:\n${shareUrl}`;
+    const text = `${post.headline}\n\nపూర్తి వార్త కోసం ఈ లింక్ క్లిక్ చేయండి:\n${shareUrl}`;
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      setSharingPostId(post.postId);
+      try {
+        const file = await buildSharePosterFile(post);
+        if (
+          file &&
+          typeof navigator.canShare === "function" &&
+          navigator.canShare({ files: [file] })
+        ) {
+          await navigator.share({
+            files: [file],
+            text,
+          });
+          return;
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+      } finally {
+        setSharingPostId(null);
+      }
+    }
+
     window.open(
       `https://wa.me/?text=${encodeURIComponent(text)}`,
       "_blank",
@@ -275,83 +499,117 @@ export default function NewsFeedClient({
 
       <main className="max-w-2xl mx-auto px-4 pt-5 flex flex-col gap-5">
         {/* Highlighted Shared Story Card */}
-        {highlightedPost && (
-          <article className="rounded-xl bg-white border-2 border-[#c62828] overflow-hidden shadow-sm">
-            <div className="bg-[#c62828] text-white px-4 py-2 flex items-center justify-between text-xs font-bold">
-              <span>షేర్ చేసిన వార్త • Shared Story</span>
-              <span className="font-mono text-[#fef3c7]">
-                {new Date(highlightedPost.createdAt).toLocaleDateString("en-IN", {
-                  day: "2-digit",
-                  month: "short",
-                  year: "numeric",
-                })}
-              </span>
-            </div>
-            <div className="p-4 flex flex-col gap-3">
-              <div className="border-t-2 border-b border-[#141413] py-1.5 flex items-center justify-between text-xs font-bold">
-                <span className="truncate">
-                  [{highlightedPost.brandName || "నవనిధి లోకల్ న్యూస్"}] • {highlightedPost.mandal} • {highlightedPost.district}
-                </span>
-                <span className="font-mono text-[#57534e] shrink-0 ml-2">
+        {highlightedPost && (() => {
+          const postDateStr = new Date(highlightedPost.createdAt).toLocaleDateString("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          });
+          return (
+            <article className="rounded-xl bg-white border border-[#cbd5e1] overflow-hidden shadow-md">
+              <div className="bg-[#c62828] text-white px-4 py-1.5 flex items-center justify-between text-xs font-bold">
+                <span>షేర్ చేసిన వార్త • Shared Story</span>
+                <span className="font-mono text-[#fef3c7]">
                   👁 {highlightedPost.viewsCount}
                 </span>
               </div>
 
-              {highlightedPost.imageUrl && (
-                <div className="w-full rounded-lg overflow-hidden bg-[#f4efe6]">
+              <div className="p-3 sm:p-4 flex flex-col gap-2.5 bg-white">
+                {/* Newspaper Masthead matching Mobile App */}
+                <div className="flex items-center justify-between gap-2">
                   <img
-                    src={highlightedPost.imageUrl}
-                    alt={highlightedPost.headline}
-                    className="w-full h-auto max-h-[75vh] object-contain mx-auto"
+                    src="/images/navanidhi_wordmark.png"
+                    alt="నవనిధి"
+                    className="h-10 sm:h-11 w-auto object-contain shrink-0"
                   />
+                  <span className="text-right text-[11px] sm:text-xs font-semibold text-[#4b5563]">
+                    {highlightedPost.mandal}, {highlightedPost.district} • {postDateStr}
+                  </span>
                 </div>
-              )}
+                <div className="flex flex-col gap-[2px]">
+                  <div className="h-[2px] bg-[#111827]" />
+                  <div className="h-[1px] bg-black/50" />
+                </div>
 
-              <h1 className="text-xl sm:text-2xl font-extrabold leading-snug text-[#141413]">
-                {highlightedPost.headline}
-              </h1>
-              {highlightedPost.subHeading && (
-                <h2 className="text-base font-bold text-[#c62828]">
-                  {highlightedPost.subHeading}
-                </h2>
-              )}
-              {highlightedPost.bodyText && (
-                <p className="text-base leading-relaxed text-[#141413] whitespace-pre-line">
-                  {highlightedPost.bodyText}
-                </p>
-              )}
-
-              <div className="pt-3 border-t border-[#e7e2d8] flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2.5 text-xs">
-                  {highlightedPost.reporterPhotoUrl ? (
-                    <img
-                      src={highlightedPost.reporterPhotoUrl}
-                      alt={highlightedPost.reporterName}
-                      className="w-9 h-9 rounded-full object-cover border border-[#b45309]/50 shrink-0"
-                    />
-                  ) : (
-                    <span className="w-9 h-9 rounded-full bg-[#1f2937] text-white font-bold flex items-center justify-center shrink-0">
-                      {(highlightedPost.reporterName || "R").slice(0, 1).toUpperCase()}
-                    </span>
+                {/* Soft Ice-Blue News Content Box */}
+                <div className="rounded-lg bg-[#f8fafe] p-3 sm:p-4 flex flex-col gap-3">
+                  <h1 className="text-center text-xl sm:text-2xl font-black leading-snug text-[#111827]">
+                    {highlightedPost.headline}
+                  </h1>
+                  {highlightedPost.subHeading && (
+                    <h2 className="text-center text-sm sm:text-base font-bold text-[#b91c1c]">
+                      {highlightedPost.subHeading}
+                    </h2>
                   )}
-                  <div>
-                    <div className="font-bold">{highlightedPost.reporterName} • రిపోర్టర్</div>
-                    <div className="text-[11px] text-[#57534e]">
-                      {highlightedPost.mandal} • {highlightedPost.district}
+
+                  {highlightedPost.imageUrl && (
+                    <div className="w-full border border-black/50 bg-white overflow-hidden">
+                      <img
+                        src={highlightedPost.imageUrl}
+                        alt={highlightedPost.headline}
+                        className="w-full h-auto max-h-[75vh] object-contain mx-auto"
+                      />
                     </div>
+                  )}
+
+                  {/* Body Text with Dateline & Navanidhi Watermark */}
+                  <div className="relative py-1">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+                    >
+                      <img
+                        src="/images/navanidhi_wordmark.png"
+                        alt=""
+                        className="w-60 sm:w-64 opacity-[0.09] select-none object-contain"
+                      />
+                    </div>
+                    <p className="relative z-10 text-[15px] sm:text-base leading-relaxed text-[#111827] whitespace-pre-line">
+                      <strong className="font-extrabold">
+                        {highlightedPost.mandal || highlightedPost.district}, {postDateStr} (నవనిధి):{" "}
+                      </strong>
+                      {highlightedPost.bodyText}
+                    </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => shareOnWhatsApp(highlightedPost)}
-                  className="px-4 py-2 rounded-full bg-[#16a34a] text-white text-xs font-bold hover:opacity-95"
-                >
-                  WhatsApp లో షేర్ చేయండి
-                </button>
+
+                <div className="pt-2.5 border-t border-black/25 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2.5 text-xs">
+                    {highlightedPost.reporterPhotoUrl ? (
+                      <img
+                        src={highlightedPost.reporterPhotoUrl}
+                        alt={highlightedPost.reporterName}
+                        className="w-8 h-8 rounded-full object-cover border border-[#1e293b]/30 shrink-0"
+                      />
+                    ) : (
+                      <span className="w-8 h-8 rounded-full bg-[#1e293b] text-white font-bold flex items-center justify-center shrink-0">
+                        {(highlightedPost.reporterName || "R").slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <div>
+                      <div className="font-bold text-[#111827]">
+                        రిపోర్టర్: {highlightedPost.reporterName}
+                      </div>
+                      <div className="text-[11px] text-[#57534e]">
+                        {highlightedPost.mandal} • {highlightedPost.district}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={sharingPostId === highlightedPost.postId}
+                    onClick={() => shareOnWhatsApp(highlightedPost)}
+                    className="px-4 py-2 rounded-full bg-[#16a34a] disabled:opacity-60 text-white text-xs font-bold hover:opacity-95"
+                  >
+                    {sharingPostId === highlightedPost.postId
+                      ? "సిద్ధమవుతోంది..."
+                      : "WhatsApp లో షేర్ చేయండి"}
+                  </button>
+                </div>
               </div>
-            </div>
-          </article>
-        )}
+            </article>
+          );
+        })()}
 
         {detailAd && <AdCard ad={detailAd} />}
 
@@ -432,10 +690,11 @@ export default function NewsFeedClient({
                         </Link>
                         <button
                           type="button"
+                          disabled={sharingPostId === post.postId}
                           onClick={() => shareOnWhatsApp(post)}
-                          className="px-2.5 py-1 rounded-full bg-[#dcfce7] text-[#14532d] font-bold"
+                          className="px-2.5 py-1 rounded-full bg-[#dcfce7] text-[#14532d] font-bold disabled:opacity-60"
                         >
-                          Share
+                          {sharingPostId === post.postId ? "..." : "Share"}
                         </button>
                       </div>
                     </div>

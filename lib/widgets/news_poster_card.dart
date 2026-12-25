@@ -54,6 +54,8 @@ class NewsPosterCard extends StatelessWidget {
   final double? headlineFontSize;
   final Color? headlineColor;
   final DateTime? publishedAt;
+  final int? bodyMaxLines;
+  final double? maxPhotoHeight;
 
   const NewsPosterCard({
     super.key,
@@ -86,6 +88,8 @@ class NewsPosterCard extends StatelessWidget {
     this.headlineFontSize,
     this.headlineColor,
     this.publishedAt,
+    this.bodyMaxLines,
+    this.maxPhotoHeight,
   });
 
   Widget _buildSinglePhoto({
@@ -204,7 +208,10 @@ class NewsPosterCard extends StatelessWidget {
         imageBytes != null &&
         photo1Alignment == Alignment.center) {
       return ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 160, maxHeight: 380),
+        constraints: BoxConstraints(
+          minHeight: maxPhotoHeight != null ? 120 : 160,
+          maxHeight: maxPhotoHeight ?? 380,
+        ),
         child: SizedBox(
           width: double.infinity,
           child: Image.memory(
@@ -220,7 +227,10 @@ class NewsPosterCard extends StatelessWidget {
         imageUrl != null &&
         imageUrl!.isNotEmpty) {
       return ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 160, maxHeight: 380),
+        constraints: BoxConstraints(
+          minHeight: maxPhotoHeight != null ? 120 : 160,
+          maxHeight: maxPhotoHeight ?? 380,
+        ),
         child: SizedBox(
           width: double.infinity,
           child: SmartNetworkImage(
@@ -412,7 +422,7 @@ class NewsPosterCard extends StatelessWidget {
                     children: [
                       TextSpan(
                         text:
-                            '${mandal.isNotEmpty ? mandal : district}, $today (${reporterName.isNotEmpty ? reporterName : 'రిపోర్టర్'}): ',
+                            '${mandal.isNotEmpty ? mandal : district}, $today (${showNavanidhiBranding ? 'నవనిధి' : (brandName.isNotEmpty ? brandName : (reporterName.isNotEmpty ? reporterName : 'రిపోర్టర్'))}): ',
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           color: Color(0xFF111827),
@@ -426,6 +436,10 @@ class NewsPosterCard extends StatelessWidget {
                     ],
                   ),
                   textAlign: TextAlign.start,
+                  maxLines: bodyMaxLines,
+                  overflow: bodyMaxLines != null
+                      ? TextOverflow.ellipsis
+                      : TextOverflow.clip,
                 ),
               ],
             ),
@@ -663,6 +677,10 @@ class NewsPosterCard extends StatelessWidget {
                             ? 'వార్త వివరాలు ఇక్కడ కనిపిస్తాయి...'
                             : bodyText,
                         textAlign: TextAlign.center,
+                        maxLines: bodyMaxLines,
+                        overflow: bodyMaxLines != null
+                            ? TextOverflow.ellipsis
+                            : TextOverflow.clip,
                         style: bodyStyle ??
                             const TextStyle(
                               fontSize: 15,

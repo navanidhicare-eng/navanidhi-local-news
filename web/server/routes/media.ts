@@ -7,6 +7,25 @@ import { detectImageFormat } from "../utils/validation";
 
 export const mediaRoutes = new Hono();
 
+mediaRoutes.get("/media/proxy", async (c) => {
+  const url = (c.req.query("url") || "").trim();
+  const cfg = getR2Config();
+  if (!cfg || !url.startsWith(`${cfg.publicUrl}/`)) {
+    return c.json({ error: "Invalid image URL" }, 400);
+  }
+  const res = await fetch(url);
+  if (!res.ok) return c.json({ error: "Image fetch failed" }, 404);
+  const ct = res.headers.get("content-type") || "image/jpeg";
+  const buf = await res.arrayBuffer();
+  return new Response(buf, {
+    status: 200,
+    headers: {
+      "Content-Type": ct,
+      "Cache-Control": "public, max-age=86400",
+    },
+  });
+});
+
 const ALLOWED_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/jpg": "jpg",
