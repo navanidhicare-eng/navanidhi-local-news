@@ -355,6 +355,7 @@ class AppAuthProvider extends ChangeNotifier {
     required String district,
     required String mandal,
     Uint8List? newPhotoBytes,
+    String? customBrandName,
   }) async {
     final current = _userProfile;
     if (current == null) return false;
@@ -370,6 +371,7 @@ class AppAuthProvider extends ChangeNotifier {
         district: district,
         mandal: mandal,
         photoUrl: photoUrl,
+        customBrandName: customBrandName?.trim() ?? current.customBrandName,
       );
       notifyListeners();
       return true;
@@ -386,6 +388,7 @@ class AppAuthProvider extends ChangeNotifier {
           district: district,
           mandal: mandal,
           newPhotoBytes: newPhotoBytes,
+          customBrandName: customBrandName,
         );
         await _cacheProfile(_userProfile);
         return true;

@@ -340,6 +340,7 @@ class NeonApiService {
     required String district,
     required String mandal,
     Uint8List? newPhotoBytes,
+    String? customBrandName,
   }) async {
     final photoUrl = newPhotoBytes != null
         ? await ImageCompressHelper.compressToDataUri(newPhotoBytes)
@@ -354,6 +355,7 @@ class NeonApiService {
         'district': district,
         'mandal': mandal,
         'photoUrl': ?photoUrl,
+        'customBrandName': ?customBrandName,
       }),
     );
     final data = _decodeOrThrow(res);

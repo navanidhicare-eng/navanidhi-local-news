@@ -97,6 +97,7 @@ export const profileUpdateSchema = z.object({
   designation: z.string().trim().min(1).max(60),
   phone: z.string().trim().max(20),
   photoUrl: z.string().trim().max(500).optional(),
+  customBrandName: z.string().trim().max(80).optional(),
 });
 
 export const createNewsSchema = z.object({

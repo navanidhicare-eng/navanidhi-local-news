@@ -518,13 +518,18 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    final hideHome =
+        context.watch<AppAuthProvider>().userProfile?.isPosterMaker == true;
+    final effectiveIndex = (hideHome && _currentIndex == 0) ? 1 : _currentIndex;
+
     return Scaffold(
       body: IndexedStack(
-        index: _currentIndex,
+        index: effectiveIndex,
         children: _screens,
       ),
       bottomNavigationBar: _EditorialBottomNav(
-        currentIndex: _currentIndex,
+        currentIndex: effectiveIndex,
+        hideHome: hideHome,
         onTap: (index) {
           setState(() => _currentIndex = index);
           _syncScreenSecurity(index);
@@ -536,11 +541,13 @@ class _MainShellState extends State<MainShell> {
 
 class _EditorialBottomNav extends StatelessWidget {
   final int currentIndex;
+  final bool hideHome;
   final ValueChanged<int> onTap;
 
   const _EditorialBottomNav({
     required this.currentIndex,
     required this.onTap,
+    this.hideHome = false,
   });
 
   static const _items = <({
@@ -597,54 +604,63 @@ class _EditorialBottomNav extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           child: Row(
-            children: List.generate(_items.length, (index) {
-              final item = _items[index];
-              final selected = index == currentIndex;
-              return Expanded(
-                child: InkWell(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    onTap(index);
-                  },
-                  borderRadius: BorderRadius.circular(14),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOutCubic,
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    decoration: BoxDecoration(
-                      color: selected ? activeBg : Colors.transparent,
-                      borderRadius: BorderRadius.circular(12),
-                      border: selected
-                          ? Border.all(
-                              color: activeColor.withValues(alpha: 0.35),
-                              width: 1,
-                            )
-                          : null,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          selected ? item.activeIcon : item.icon,
-                          size: 22,
-                          color: selected ? activeColor : p.onSurfaceVariant,
+            children: [
+              for (int index = 0; index < _items.length; index++)
+                if (!(hideHome && index == 0))
+                  Expanded(
+                    child: InkWell(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        onTap(index);
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        decoration: BoxDecoration(
+                          color: index == currentIndex
+                              ? activeBg
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(12),
+                          border: index == currentIndex
+                              ? Border.all(
+                                  color: activeColor.withValues(alpha: 0.35),
+                                  width: 1,
+                                )
+                              : null,
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          item.label,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11.5,
-                            fontWeight:
-                                selected ? FontWeight.w700 : FontWeight.w500,
-                            color: selected ? activeColor : p.onSurfaceVariant,
-                          ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              index == currentIndex
+                                  ? _items[index].activeIcon
+                                  : _items[index].icon,
+                              size: 22,
+                              color: index == currentIndex
+                                  ? activeColor
+                                  : p.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              _items[index].label,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                fontWeight: index == currentIndex
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: index == currentIndex
+                                    ? activeColor
+                                    : p.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            }),
+            ],
           ),
         ),
       ),

@@ -276,9 +276,15 @@ authRoutes.put("/auth/profile", async (c) => {
 
   const { rows } = await pool.query(
     `UPDATE users
-     SET name = $1, designation = $2, phone = $3,
-         photo_url = COALESCE($4, photo_url)
-     WHERE uid = $5
+     SET name = $1,
+         designation = $2,
+         phone = $3,
+         photo_url = COALESCE($4, photo_url),
+         custom_brand_name = CASE
+           WHEN account_type = 'poster_maker' AND $5::text IS NOT NULL THEN $5
+           ELSE custom_brand_name
+         END
+     WHERE uid = $6
      RETURNING uid, email, name, designation, phone, photo_url, district, mandal, role,
                is_subscribed, subscription_expiry, aadhar_front_url, aadhar_back_url,
                payment_proof_url, payment_plan, approval_status, account_type, custom_brand_name`,
@@ -287,6 +293,9 @@ authRoutes.put("/auth/profile", async (c) => {
       sanitizeText(body.designation, 60),
       sanitizeText(body.phone, 20),
       body.photoUrl ?? null,
+      body.customBrandName !== undefined
+        ? sanitizeText(body.customBrandName, 80)
+        : null,
       claims.uid,
     ]
   );

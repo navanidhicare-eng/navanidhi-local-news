@@ -53,6 +53,7 @@ class NewsPosterCard extends StatelessWidget {
   final Uint8List? customLogoBytes;
   final double? headlineFontSize;
   final Color? headlineColor;
+  final DateTime? publishedAt;
 
   const NewsPosterCard({
     super.key,
@@ -84,6 +85,7 @@ class NewsPosterCard extends StatelessWidget {
     this.customLogoBytes,
     this.headlineFontSize,
     this.headlineColor,
+    this.publishedAt,
   });
 
   Widget _buildSinglePhoto({
@@ -241,8 +243,67 @@ class NewsPosterCard extends StatelessWidget {
     );
   }
 
+  Widget _buildBrandLogoWidget({double height = 44}) {
+    if (showNavanidhiBranding) {
+      return Image.asset(
+        'assets/images/navanidhi_wordmark.png',
+        height: height,
+        fit: BoxFit.contain,
+      );
+    }
+    if (customLogoBytes != null) {
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 190, maxHeight: height),
+        child: Image.memory(
+          customLogoBytes!,
+          height: height,
+          fit: BoxFit.contain,
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 8,
+        vertical: 3,
+      ),
+      color: const Color(0xFFB91C1C),
+      child: Text(
+        brandName.isNotEmpty ? brandName : 'నవనిధి లోకల్ న్యూస్',
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w900,
+          fontSize: 12,
+        ),
+      ),
+    );
+  }
+
+  Widget? _buildWatermarkOverlay() {
+    if (!showNavanidhiBranding && customLogoBytes == null) return null;
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: Center(
+          child: Opacity(
+            opacity: 0.09,
+            child: showNavanidhiBranding
+                ? Image.asset(
+                    'assets/images/navanidhi_wordmark.png',
+                    width: 250,
+                    fit: BoxFit.contain,
+                  )
+                : Image.memory(
+                    customLogoBytes!,
+                    width: 250,
+                    fit: BoxFit.contain,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildPaperCutPoster() {
-    final today = DateFormat('dd MMM yyyy').format(DateTime.now());
+    final today = DateFormat('dd MMM yyyy').format(publishedAt ?? DateTime.now());
     final place = [mandal, district].where((s) => s.isNotEmpty).join(', ');
 
     return Container(
@@ -266,37 +327,7 @@ class NewsPosterCard extends StatelessWidget {
           // Newspaper Masthead
           Row(
             children: [
-              if (showNavanidhiBranding)
-                Image.asset(
-                  'assets/images/navanidhi_wordmark.png',
-                  height: 44,
-                  fit: BoxFit.contain,
-                )
-              else if (customLogoBytes != null)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 190, maxHeight: 44),
-                  child: Image.memory(
-                    customLogoBytes!,
-                    height: 44,
-                    fit: BoxFit.contain,
-                  ),
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  color: const Color(0xFFB91C1C),
-                  child: Text(
-                    brandName.isNotEmpty ? brandName : 'నవనిధి లోకల్ న్యూస్',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
+              _buildBrandLogoWidget(height: 44),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -369,27 +400,7 @@ class NewsPosterCard extends StatelessWidget {
             Stack(
               alignment: Alignment.center,
               children: [
-                if (showNavanidhiBranding || customLogoBytes != null)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: Center(
-                        child: Opacity(
-                          opacity: 0.09,
-                          child: showNavanidhiBranding
-                              ? Image.asset(
-                                  'assets/images/navanidhi_wordmark.png',
-                                  width: 250,
-                                  fit: BoxFit.contain,
-                                )
-                              : Image.memory(
-                                  customLogoBytes!,
-                                  width: 250,
-                                  fit: BoxFit.contain,
-                                ),
-                        ),
-                      ),
-                    ),
-                  ),
+                ?_buildWatermarkOverlay(),
                 Text.rich(
                   TextSpan(
                     style: (bodyStyle ?? const TextStyle()).copyWith(
@@ -556,6 +567,33 @@ class NewsPosterCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+                  child: Row(
+                    children: [
+                      _buildBrandLogoWidget(height: 36),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          [mandal, district]
+                                  .where((s) => s.isNotEmpty)
+                                  .isEmpty
+                              ? DateFormat('dd MMM yyyy')
+                                  .format(publishedAt ?? DateTime.now())
+                              : '${[mandal, district].where((s) => s.isNotEmpty).join(', ')} • ${DateFormat('dd MMM yyyy').format(publishedAt ?? DateTime.now())}',
+                          textAlign: TextAlign.right,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF4B5563),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 Container(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   color: headerColor,
@@ -616,18 +654,24 @@ class NewsPosterCard extends StatelessWidget {
                   ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
-                  child: Text(
-                    bodyText.isEmpty
-                        ? 'వార్త వివరాలు ఇక్కడ కనిపిస్తాయి...'
-                        : bodyText,
-                    textAlign: TextAlign.center,
-                    style: bodyStyle ??
-                        const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF111827),
-                          height: 1.55,
-                        ),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      ?_buildWatermarkOverlay(),
+                      Text(
+                        bodyText.isEmpty
+                            ? 'వార్త వివరాలు ఇక్కడ కనిపిస్తాయి...'
+                            : bodyText,
+                        textAlign: TextAlign.center,
+                        style: bodyStyle ??
+                            const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0xFF111827),
+                              height: 1.55,
+                            ),
+                      ),
+                    ],
                   ),
                 ),
               ],

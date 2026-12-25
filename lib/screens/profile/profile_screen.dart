@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme/editorial_theme.dart';
 import '../../core/utils/custom_brand_logo_helper.dart';
+import '../../models/user_model.dart';
 import '../../widgets/app_feedback.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
@@ -18,6 +19,296 @@ import 'subscription_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
+
+  Future<void> _showEditPosterProfileSheet(
+    BuildContext context,
+    UserModel user,
+  ) async {
+    final nameCtrl = TextEditingController(text: user.name);
+    final desigCtrl = TextEditingController(text: user.designation);
+    final phoneCtrl = TextEditingController(text: user.phone);
+    final brandCtrl = TextEditingController(text: user.customBrandName);
+    Uint8List? newPhotoBytes;
+    bool saving = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: EditorialPalette.of(context).surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        final p = EditorialPalette.of(ctx);
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                18,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 6),
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: p.outlineVariant,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Edit Profile (ప్రొఫైల్ ఎడిట్)',
+                          style: GoogleFonts.notoSansTelugu(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: p.onSurface,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: saving ? null : () => Navigator.pop(ctx),
+                          icon: Icon(Icons.close, color: p.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: GestureDetector(
+                        onTap: saving
+                            ? null
+                            : () async {
+                                final picked = await ImagePicker().pickImage(
+                                  source: ImageSource.gallery,
+                                  maxWidth: 600,
+                                  imageQuality: 85,
+                                );
+                                if (picked != null) {
+                                  final bytes = await picked.readAsBytes();
+                                  setSheetState(() => newPhotoBytes = bytes);
+                                }
+                              },
+                        child: Column(
+                          children: [
+                            Stack(
+                              children: [
+                                CircleAvatar(
+                                  radius: 36,
+                                  backgroundColor: p.cardHigh,
+                                  backgroundImage: newPhotoBytes != null
+                                      ? MemoryImage(newPhotoBytes!)
+                                      : (user.photoUrl.isNotEmpty
+                                          ? smartImageProvider(user.photoUrl)
+                                          : null),
+                                  child: (newPhotoBytes == null &&
+                                          user.photoUrl.isEmpty)
+                                      ? Icon(
+                                          Icons.person,
+                                          size: 36,
+                                          color: p.onSurfaceVariant,
+                                        )
+                                      : null,
+                                ),
+                                Positioned(
+                                  right: 0,
+                                  bottom: 0,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(5),
+                                    decoration: BoxDecoration(
+                                      color: EditorialColors.pressGold,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: p.surface,
+                                        width: 2,
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.camera_alt,
+                                      size: 13,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'ఫోటో మార్చడానికి ట్యాప్ చేయండి',
+                              style: GoogleFonts.notoSansTelugu(
+                                fontSize: 11,
+                                color: p.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'పేరు (Full Name)',
+                      style: GoogleFonts.notoSansTelugu(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: p.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: nameCtrl,
+                      style: GoogleFonts.notoSansTelugu(
+                        fontSize: 14,
+                        color: p.onSurface,
+                      ),
+                      decoration: EditorialTheme.inputDecoration(
+                        context: ctx,
+                        hintText: 'మీ పూర్తి పేరు',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'సొంత ఛానల్ పేరు (Brand Name)',
+                      style: GoogleFonts.notoSansTelugu(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: p.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: brandCtrl,
+                      style: GoogleFonts.notoSansTelugu(
+                        fontSize: 14,
+                        color: p.onSurface,
+                      ),
+                      decoration: EditorialTheme.inputDecoration(
+                        context: ctx,
+                        hintText: 'మీ న్యూస్ / ఛానల్ పేరు',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'హోదా (Designation)',
+                      style: GoogleFonts.notoSansTelugu(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: p.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: desigCtrl,
+                      style: GoogleFonts.notoSansTelugu(
+                        fontSize: 14,
+                        color: p.onSurface,
+                      ),
+                      decoration: EditorialTheme.inputDecoration(
+                        context: ctx,
+                        hintText: 'ఉదా: Editor / Poster Maker',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'మొబైల్ నంబర్ (Phone)',
+                      style: GoogleFonts.notoSansTelugu(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: p.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 14,
+                        color: p.onSurface,
+                      ),
+                      decoration: EditorialTheme.inputDecoration(
+                        context: ctx,
+                        hintText: '10-digit Mobile Number',
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    ElevatedButton(
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              if (nameCtrl.text.trim().isEmpty ||
+                                  desigCtrl.text.trim().isEmpty) {
+                                AppFeedback.showError(
+                                  ctx,
+                                  'పేరు మరియు హోదా ఖాళీగా ఉండకూడదు',
+                                );
+                                return;
+                              }
+                              setSheetState(() => saving = true);
+                              final auth = context.read<AppAuthProvider>();
+                              final ok = await auth.updateProfile(
+                                name: nameCtrl.text.trim(),
+                                designation: desigCtrl.text.trim(),
+                                phone: phoneCtrl.text.trim(),
+                                district: user.district,
+                                mandal: user.mandal,
+                                newPhotoBytes: newPhotoBytes,
+                                customBrandName: brandCtrl.text.trim(),
+                              );
+                              if (!ctx.mounted) return;
+                              setSheetState(() => saving = false);
+                              if (ok) {
+                                Navigator.pop(ctx);
+                                if (context.mounted) {
+                                  AppFeedback.showSuccess(
+                                    context,
+                                    'ప్రొఫైల్ అప్‌డేట్ అయింది!',
+                                  );
+                                }
+                              } else {
+                                AppFeedback.showError(
+                                  ctx,
+                                  auth.errorMessage ?? 'అప్‌డేట్ విఫలమైంది',
+                                );
+                              }
+                            },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: EditorialColors.breakingCrimson,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: Text(
+                        saving ? 'Saving...' : 'Save Profile',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    nameCtrl.dispose();
+    desigCtrl.dispose();
+    phoneCtrl.dispose();
+    brandCtrl.dispose();
+  }
 
   Widget _detailRow(EditorialPalette p, String label, String value, {bool mono = false}) {
     return Container(
@@ -262,6 +553,25 @@ class ProfileScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 14),
+                      if (user.isPosterMaker) ...[
+                        OutlinedButton.icon(
+                          onPressed: () =>
+                              _showEditPosterProfileSheet(context, user),
+                          icon: const Icon(Icons.edit_outlined, size: 16),
+                          label: Text(
+                            'Edit Profile (ప్రొఫైల్ ఎడిట్)',
+                            style: GoogleFonts.notoSansTelugu(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: p.accentGoldText,
+                            side: BorderSide(color: p.outline),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       Divider(height: 1, color: p.outlineVariant),
                       const SizedBox(height: 10),
                       Row(

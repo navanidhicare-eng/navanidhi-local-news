@@ -91,6 +91,7 @@ class NewsCard extends StatelessWidget {
                     : null,
                 headlineFontSize: headlineFontSize,
                 headlineColor: headlineColor,
+                publishedAt: post.createdAt,
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
