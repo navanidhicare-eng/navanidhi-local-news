@@ -13,6 +13,8 @@ class NewsCard extends StatelessWidget {
   final VoidCallback? onOpenSharedView;
   final double? headlineFontSize;
   final Color? headlineColor;
+  final TextStyle? headlineStyle;
+  final TextStyle? bodyStyle;
 
   const NewsCard({
     super.key,
@@ -21,6 +23,8 @@ class NewsCard extends StatelessWidget {
     this.onOpenSharedView,
     this.headlineFontSize,
     this.headlineColor,
+    this.headlineStyle,
+    this.bodyStyle,
   });
 
   PosterTemplate _resolveTemplate() {
@@ -91,6 +95,8 @@ class NewsCard extends StatelessWidget {
                     : null,
                 headlineFontSize: headlineFontSize,
                 headlineColor: headlineColor,
+                headlineStyle: headlineStyle,
+                bodyStyle: bodyStyle,
                 publishedAt: post.createdAt,
               ),
               Padding(

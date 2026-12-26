@@ -15,6 +15,7 @@ import '../../providers/location_provider.dart';
 import '../../widgets/frosted_app_bar.dart';
 import '../../widgets/smart_network_image.dart';
 import 'login_screen.dart';
+import 'press_id_card_screen.dart';
 import 'subscription_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -568,6 +569,34 @@ class ProfileScreen extends StatelessWidget {
                           style: OutlinedButton.styleFrom(
                             foregroundColor: p.accentGoldText,
                             side: BorderSide(color: p.outline),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      if (!user.isPosterMaker &&
+                          user.isApproved &&
+                          user.hasActiveSubscription) ...[
+                        ElevatedButton.icon(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => PressIdCardScreen(user: user),
+                            ),
+                          ),
+                          icon: const Icon(Icons.badge_rounded, size: 18),
+                          label: Text(
+                            'Press ID Card (ఐడి కార్డ్)',
+                            style: GoogleFonts.notoSansTelugu(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF0B3EA8),
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size.fromHeight(44),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 10),

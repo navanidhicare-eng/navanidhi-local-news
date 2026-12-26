@@ -250,9 +250,9 @@ export default function NewsFeedClient({
       const mCtx = mCanvas.getContext("2d");
       if (!mCtx) return null;
 
-      mCtx.font = '800 38px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      mCtx.font = '700 40px "Mandali", "Noto Sans Telugu", sans-serif';
       const headLines = wrapCanvasLines(mCtx, post.headline, boxW).slice(0, 3);
-      mCtx.font = '700 26px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      mCtx.font = '700 28px "Mandali", "Noto Sans Telugu", sans-serif';
       const subLines = post.subHeading
         ? wrapCanvasLines(mCtx, post.subHeading, boxW).slice(0, 2)
         : [];
@@ -264,7 +264,7 @@ export default function NewsFeedClient({
       });
       const dateline = `${post.mandal || post.district}, ${dateStr} (నవనిధి): `;
       const fullBody = `${dateline}${post.bodyText || ""}`;
-      mCtx.font = '500 28px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      mCtx.font = '400 30px "Mandali", "Noto Sans Telugu", sans-serif';
       const maxBodyLines = subLines.length === 0 && headLines.length <= 2 ? 5 : 4;
       const allBodyLines = wrapCanvasLines(mCtx, fullBody, boxW);
       const bodyLines = allBodyLines.slice(0, maxBodyLines);
@@ -378,7 +378,7 @@ export default function NewsFeedClient({
       ctx.fillRect(pad, y, innerW, 2);
       ctx.fillStyle = "#111827";
       ctx.font = '700 23px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(`రిపోర్టర్: ${post.reporterName}`, pad, y + 42);
+      ctx.fillText(`రిపోర్టర్: ${post.reporterName} News`, pad, y + 42);
 
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob((b) => resolve(b), "image/png")
@@ -532,7 +532,10 @@ export default function NewsFeedClient({
                 </div>
 
                 {/* Soft Ice-Blue News Content Box */}
-                <div className="rounded-lg bg-[#f8fafe] p-3 sm:p-4 flex flex-col gap-3">
+                <div
+                  className="rounded-lg bg-[#f8fafe] p-3 sm:p-4 flex flex-col gap-3"
+                  style={{ fontFamily: '"Mandali", "Noto Sans Telugu", sans-serif' }}
+                >
                   <h1 className="text-center text-xl sm:text-2xl font-black leading-snug text-[#111827]">
                     {highlightedPost.headline}
                   </h1>
@@ -588,7 +591,7 @@ export default function NewsFeedClient({
                     )}
                     <div>
                       <div className="font-bold text-[#111827]">
-                        రిపోర్టర్: {highlightedPost.reporterName}
+                        రిపోర్టర్: {highlightedPost.reporterName} News
                       </div>
                       <div className="text-[11px] text-[#57534e]">
                         {highlightedPost.mandal} • {highlightedPost.district}

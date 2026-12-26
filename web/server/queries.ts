@@ -1,4 +1,5 @@
 import { pool } from "@/server/config/db";
+import { resolvePrivateMediaUrl } from "@/server/services/r2";
 import { redisGetJson, redisGetVersion, redisSetJson } from "@/server/services/redis";
 import { mapAdRow, mapNewsRow } from "@/server/utils/mappers";
 import type { WebAd, WebNewsPost } from "@/components/NewsFeedClient";
@@ -84,4 +85,72 @@ export async function getPostById(postId: string): Promise<WebNewsPost | null> {
   } as unknown as WebNewsPost;
   await redisSetJson(cacheKey, post, 120);
   return post;
+}
+
+export interface ReporterVerification {
+  uid: string;
+  idNo: string;
+  name: string;
+  designation: string;
+  mandal: string;
+  district: string;
+  phone: string;
+  photoUrl: string;
+  validTill: string | null;
+  status: "ACTIVE" | "SUSPENDED" | "EXPIRED";
+}
+
+export async function getReporterVerificationByUid(
+  uid: string
+): Promise<ReporterVerification | null> {
+  const cleanUid = uid.trim();
+  if (!cleanUid || cleanUid.length > 80) return null;
+
+  const { rows } = await pool.query(
+    `SELECT uid, name, designation, mandal, district, phone, photo_url, role,
+            account_type, approval_status, is_subscribed, subscription_expiry, created_at
+     FROM users
+     WHERE uid = $1
+     LIMIT 1`,
+    [cleanUid]
+  );
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  if (r.role === "reporter" && r.account_type === "poster_maker") {
+    return null;
+  }
+
+  const isAdmin = r.role === "admin";
+  const expiry = r.subscription_expiry ? new Date(r.subscription_expiry as string) : null;
+  const isExpired =
+    !isAdmin &&
+    (!r.is_subscribed || (expiry !== null && expiry.getTime() <= Date.now()));
+  const isSuspended = !isAdmin && r.approval_status !== "approved";
+
+  const status: "ACTIVE" | "SUSPENDED" | "EXPIRED" = isSuspended
+    ? "SUSPENDED"
+    : isExpired
+      ? "EXPIRED"
+      : "ACTIVE";
+
+  const createdYear = r.created_at
+    ? new Date(r.created_at as string).getFullYear()
+    : new Date().getFullYear();
+  const shortCode = String(r.uid)
+    .replace(/-/g, "")
+    .slice(-5)
+    .toUpperCase();
+
+  return {
+    uid: String(r.uid),
+    idNo: `NVN-${createdYear}-${shortCode}`,
+    name: String(r.name || ""),
+    designation: String(r.designation || (isAdmin ? "Editor" : "Reporter")),
+    mandal: String(r.mandal || ""),
+    district: String(r.district || ""),
+    phone: String(r.phone || ""),
+    photoUrl: resolvePrivateMediaUrl(r.photo_url as string | null),
+    validTill: expiry ? expiry.toISOString() : null,
+    status,
+  };
 }

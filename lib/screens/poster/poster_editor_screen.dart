@@ -87,6 +87,43 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
   }
 
   Future<Uint8List> _composePhotoBytes() async {
+    if (_photoLayout == PosterPhotoLayout.noImage) {
+      final user = context.read<AppAuthProvider>().userProfile;
+      final isPosterMaker = user?.isPosterMaker == true;
+      Uint8List logoBytes;
+      if (isPosterMaker && CustomBrandLogoHelper.currentLogoBytes.value != null) {
+        logoBytes = CustomBrandLogoHelper.currentLogoBytes.value!;
+      } else {
+        final data = await rootBundle.load('assets/images/navanidhi_wordmark.png');
+        logoBytes = data.buffer.asUint8List();
+      }
+      final codec = await ui.instantiateImageCodec(logoBytes);
+      final logoImg = (await codec.getNextFrame()).image;
+      const double outW = 1280;
+      const double outH = 720;
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, outW, outH),
+        Paint()..color = const Color(0xFFFFFFFF),
+      );
+      const double pad = 90;
+      final scale = (outW - pad * 2) / logoImg.width < (outH - pad * 2) / logoImg.height
+          ? (outW - pad * 2) / logoImg.width
+          : (outH - pad * 2) / logoImg.height;
+      final drawW = logoImg.width * scale;
+      final drawH = logoImg.height * scale;
+      canvas.drawImageRect(
+        logoImg,
+        Rect.fromLTWH(0, 0, logoImg.width.toDouble(), logoImg.height.toDouble()),
+        Rect.fromLTWH((outW - drawW) / 2, (outH - drawH) / 2, drawW, drawH),
+        Paint()..filterQuality = FilterQuality.high,
+      );
+      final picture = recorder.endRecording();
+      final outImg = await picture.toImage(outW.toInt(), outH.toInt());
+      final byteData = await outImg.toByteData(format: ui.ImageByteFormat.png);
+      return byteData!.buffer.asUint8List();
+    }
     if (_photoLayout == PosterPhotoLayout.single &&
         _photo1Alignment == Alignment.center) {
       return _selectedImageBytes!;
@@ -227,11 +264,18 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
       );
       return;
     }
-    if (_selectedImageBytes == null || _headlineController.text.trim().isEmpty) {
+    if (_headlineController.text.trim().isEmpty) {
+      AppFeedback.showWarning(context, 'దయచేసి హెడ్‌లైన్ రాయండి');
+      return;
+    }
+    if (_photoLayout != PosterPhotoLayout.noImage &&
+        _selectedImageBytes == null) {
       AppFeedback.showWarning(context, 'ఫోటో మరియు హెడ్‌లైన్ తప్పనిసరి');
       return;
     }
-    if (_photoLayout != PosterPhotoLayout.single && _secondImageBytes == null) {
+    if (_photoLayout != PosterPhotoLayout.single &&
+        _photoLayout != PosterPhotoLayout.noImage &&
+        _secondImageBytes == null) {
       AppFeedback.showWarning(context, 'దయచేసి 2 ఫోటోలు ఎంచుకోండి');
       return;
     }
@@ -339,6 +383,8 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                       post: previewPost,
                       headlineFontSize: _headlineFontSize,
                       headlineColor: _headlineColor,
+                      headlineStyle: GoogleFonts.getFont(_selectedFont),
+                      bodyStyle: GoogleFonts.getFont(_selectedFont),
                     ),
                   ),
                 ),
@@ -1028,26 +1074,146 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                   child: Row(
                     children: PosterTemplate.values.map((tpl) {
                       final selected = _selectedTemplate == tpl;
+                      final (List<Color> swatch, Color barColor, String shortLabel) =
+                          switch (tpl) {
+                        PosterTemplate.paperCut => (
+                            const [Color(0xFFFFFFFF), Color(0xFFF1F5F9)],
+                            const Color(0xFFDC2626),
+                            'పేపర్ కటింగ్',
+                          ),
+                        PosterTemplate.breaking => (
+                            const [Color(0xFF1E3A8A), Color(0xFFDC2626)],
+                            const Color(0xFFF59E0B),
+                            'BREAKING',
+                          ),
+                        PosterTemplate.localSpecial => (
+                            const [Color(0xFF0F172A), Color(0xFF1D4ED8)],
+                            const Color(0xFFD97706),
+                            'ప్రత్యేక వార్త',
+                          ),
+                        PosterTemplate.alert => (
+                            const [Color(0xFF111827), Color(0xFF7F1D1D)],
+                            const Color(0xFFFACC15),
+                            'ALERT',
+                          ),
+                        PosterTemplate.development => (
+                            const [Color(0xFF064E3B), Color(0xFF0EA5E9)],
+                            const Color(0xFF34D399),
+                            'అభివృద్ధి',
+                          ),
+                      };
                       return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(tpl.label),
-                          selected: selected,
-                          showCheckmark: false,
-                          selectedColor: EditorialColors.pressGold,
-                          backgroundColor: p.card,
-                          side: BorderSide(
-                            color: selected
-                                ? EditorialColors.pressGold
-                                : p.outlineVariant,
-                          ),
-                          labelStyle: GoogleFonts.plusJakartaSans(
-                            color: selected ? Colors.white : p.onSurface,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
-                          ),
-                          onSelected: (_) =>
+                        padding: const EdgeInsets.only(right: 10),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () =>
                               setState(() => _selectedTemplate = tpl),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            width: 96,
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              color: p.card,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: selected
+                                    ? EditorialColors.pressGold
+                                    : p.outlineVariant,
+                                width: selected ? 2 : 1,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  height: 36,
+                                  width: double.infinity,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(7),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: swatch,
+                                    ),
+                                    border: tpl == PosterTemplate.paperCut
+                                        ? Border.all(
+                                            color: const Color(0xFFCBD5E1),
+                                            width: 0.8,
+                                          )
+                                        : null,
+                                  ),
+                                  child: Stack(
+                                    children: [
+                                      Positioned(
+                                        left: 6,
+                                        right: 6,
+                                        top: 6,
+                                        height: 5,
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: barColor,
+                                            borderRadius:
+                                                BorderRadius.circular(3),
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        left: 6,
+                                        right: 18,
+                                        bottom: 8,
+                                        height: 4,
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: tpl == PosterTemplate.paperCut
+                                                ? const Color(0xFF94A3B8)
+                                                : Colors.white
+                                                    .withValues(alpha: 0.65),
+                                            borderRadius:
+                                                BorderRadius.circular(2),
+                                          ),
+                                        ),
+                                      ),
+                                      if (selected)
+                                        Positioned(
+                                          right: 4,
+                                          bottom: 4,
+                                          child: Container(
+                                            width: 15,
+                                            height: 15,
+                                            decoration: const BoxDecoration(
+                                              color: EditorialColors.pressGold,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(
+                                              Icons.check,
+                                              size: 10,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    shortLabel,
+                                    maxLines: 1,
+                                    style: GoogleFonts.notoSansTelugu(
+                                      fontSize: 10.5,
+                                      fontWeight: selected
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: selected
+                                          ? p.accentGoldText
+                                          : p.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       );
                     }).toList(),
@@ -1134,42 +1300,166 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
 
                 const SizedBox(height: 12),
 
-                // Photo Layout Selector (1 Photo / Side-by-Side / Top & Bottom)
+                // Visual Photo Layout Selector (Single / Side-by-Side / Top & Bottom / No Photo -> Logo)
                 _fieldLabel(p, 'PHOTO LAYOUT (ఫోటో స్ట్రక్చర్)'),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: PosterPhotoLayout.values.map((layout) {
-                      final selected = _photoLayout == layout;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(layout.label),
-                          selected: selected,
-                          showCheckmark: false,
-                          selectedColor: EditorialColors.breakingCrimson,
-                          backgroundColor: p.card,
-                          side: BorderSide(
-                            color: selected
-                                ? EditorialColors.breakingCrimson
-                                : p.outlineVariant,
+                Row(
+                  children: PosterPhotoLayout.values.map((layout) {
+                    final selected = _photoLayout == layout;
+                    final fg = selected ? Colors.white : p.onSurfaceVariant;
+                    final boxColor = selected
+                        ? Colors.white.withValues(alpha: 0.92)
+                        : p.onSurfaceVariant.withValues(alpha: 0.72);
+                    Widget diagram;
+                    switch (layout) {
+                      case PosterPhotoLayout.single:
+                        diagram = Container(
+                          width: 30,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: boxColor,
+                            borderRadius: BorderRadius.circular(3),
                           ),
-                          labelStyle: GoogleFonts.notoSansTelugu(
-                            color: selected ? Colors.white : p.onSurface,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
+                        );
+                      case PosterPhotoLayout.sideBySide:
+                        diagram = SizedBox(
+                          width: 30,
+                          height: 20,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: boxColor,
+                                    borderRadius: BorderRadius.circular(2.5),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 2.5),
+                              Expanded(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: boxColor,
+                                    borderRadius: BorderRadius.circular(2.5),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          onSelected: (_) =>
-                              setState(() => _photoLayout = layout),
+                        );
+                      case PosterPhotoLayout.topBottom:
+                        diagram = SizedBox(
+                          width: 30,
+                          height: 20,
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: boxColor,
+                                    borderRadius: BorderRadius.circular(2.5),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 2.5),
+                              Expanded(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: boxColor,
+                                    borderRadius: BorderRadius.circular(2.5),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      case PosterPhotoLayout.noImage:
+                        diagram = Icon(
+                          Icons.hide_image_outlined,
+                          size: 20,
+                          color: fg,
+                        );
+                    }
+                    return Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          right: layout == PosterPhotoLayout.noImage ? 0 : 8,
                         ),
-                      );
-                    }).toList(),
-                  ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => setState(() => _photoLayout = layout),
+                          child: Container(
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? EditorialColors.breakingCrimson
+                                  : p.card,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: selected
+                                    ? EditorialColors.breakingCrimson
+                                    : p.outlineVariant,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                diagram,
+                                if (layout == PosterPhotoLayout.noImage) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Logo',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: fg,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
                 ),
                 const SizedBox(height: 10),
 
-                // Compact Photo Picker Bar (1 or 2 Photos)
-                if (_photoLayout == PosterPhotoLayout.single)
+                // Compact Photo Picker Bar (0, 1, or 2 Photos)
+                if (_photoLayout == PosterPhotoLayout.noImage)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.card,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: p.outlineVariant),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.verified_outlined,
+                          size: 20,
+                          color: p.accentGoldText,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            user?.isPosterMaker == true
+                                ? 'ఫోటో అవసరం లేదు — మీ ఛానల్ లోగో ఫోటోలా వస్తుంది'
+                                : 'ఫోటో అవసరం లేదు — నవనిధి లోగో ఫోటోలా వస్తుంది',
+                            style: GoogleFonts.notoSansTelugu(
+                              fontSize: 12,
+                              color: p.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (_photoLayout == PosterPhotoLayout.single)
                   InkWell(
                     onTap: () => _pickPhoto(),
                     borderRadius: BorderRadius.circular(10),
@@ -1569,83 +1859,128 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Text(
-                            'సైజు:',
-                            style: GoogleFonts.notoSansTelugu(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: p.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          for (final sz in [18.0, 20.0, 22.0, 25.0])
-                            Padding(
-                              padding: const EdgeInsets.only(right: 5),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(6),
-                                onTap: () =>
-                                    setState(() => _headlineFontSize = sz),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _headlineFontSize == sz
-                                        ? EditorialColors.breakingCrimson
-                                        : p.card,
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                      color: _headlineFontSize == sz
-                                          ? EditorialColors.breakingCrimson
-                                          : p.outlineVariant,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: p.outlineVariant),
+                        ),
+                        child: Row(
+                          children: [
+                            // Segmented Headline Size Picker
+                            Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                color: p.card,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: p.outlineVariant),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (final sz in [18.0, 20.0, 22.0, 25.0])
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(6),
+                                      onTap: () => setState(
+                                        () => _headlineFontSize = sz,
+                                      ),
+                                      child: AnimatedContainer(
+                                        duration:
+                                            const Duration(milliseconds: 150),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 9,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _headlineFontSize == sz
+                                              ? EditorialColors.breakingCrimson
+                                              : Colors.transparent,
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          '${sz.toInt()}',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: _headlineFontSize == sz
+                                                ? Colors.white
+                                                : p.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                  child: Text(
-                                    '${sz.toInt()}',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: _headlineFontSize == sz
-                                          ? Colors.white
-                                          : p.onSurface,
-                                    ),
-                                  ),
-                                ),
+                                ],
                               ),
                             ),
-                          const Spacer(),
-                          for (final c in <Color?>[
-                            null,
-                            const Color(0xFFB91C1C),
-                            const Color(0xFF1E3A8A),
-                            const Color(0xFF047857),
-                            const Color(0xFF6B21A8),
-                          ])
-                            Padding(
-                              padding: const EdgeInsets.only(left: 5),
-                              child: GestureDetector(
-                                onTap: () =>
-                                    setState(() => _headlineColor = c),
-                                child: Container(
-                                  width: 22,
-                                  height: 22,
-                                  decoration: BoxDecoration(
-                                    color: c ?? const Color(0xFF111827),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: _headlineColor == c
-                                          ? EditorialColors.pressGold
-                                          : Colors.white54,
-                                      width: _headlineColor == c ? 2.5 : 1,
+                            Container(
+                              height: 22,
+                              width: 1,
+                              margin: const EdgeInsets.symmetric(horizontal: 8),
+                              color: p.outlineVariant,
+                            ),
+                            // Headline Color Swatches
+                            Expanded(
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceEvenly,
+                                children: [
+                                  for (final c in <Color?>[
+                                    null,
+                                    const Color(0xFFB91C1C),
+                                    const Color(0xFF1E3A8A),
+                                    const Color(0xFF047857),
+                                    const Color(0xFF6B21A8),
+                                  ])
+                                    GestureDetector(
+                                      onTap: () =>
+                                          setState(() => _headlineColor = c),
+                                      child: AnimatedContainer(
+                                        duration:
+                                            const Duration(milliseconds: 150),
+                                        width: 24,
+                                        height: 24,
+                                        decoration: BoxDecoration(
+                                          color: c ?? const Color(0xFF111827),
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: _headlineColor == c
+                                                ? Colors.white
+                                                : Colors.white
+                                                    .withValues(alpha: 0.25),
+                                            width:
+                                                _headlineColor == c ? 2.2 : 1,
+                                          ),
+                                          boxShadow: _headlineColor == c
+                                              ? [
+                                                  BoxShadow(
+                                                    color: (c ??
+                                                            EditorialColors
+                                                                .pressGold)
+                                                        .withValues(alpha: 0.6),
+                                                    blurRadius: 6,
+                                                  ),
+                                                ]
+                                              : null,
+                                        ),
+                                        child: _headlineColor == c
+                                            ? const Icon(
+                                                Icons.check,
+                                                size: 13,
+                                                color: Colors.white,
+                                              )
+                                            : null,
+                                      ),
                                     ),
-                                  ),
-                                ),
+                                ],
                               ),
                             ),
-                        ],
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 12),
                       _fieldLabel(p, 'Sub-Heading'),
@@ -1666,10 +2001,13 @@ class _PosterEditorScreenState extends State<PosterEditorScreen> {
                       _fieldLabel(p, 'Body Summary (వార్త వివరాలు)'),
                       TextField(
                         controller: _bodyController,
-                        maxLines: 4,
+                        minLines: 8,
+                        maxLines: 16,
+                        keyboardType: TextInputType.multiline,
                         onChanged: (_) => setState(() {}),
                         style: GoogleFonts.notoSansTelugu(
-                          fontSize: 14,
+                          fontSize: 15,
+                          height: 1.55,
                           color: p.onSurface,
                         ),
                         decoration: EditorialTheme.inputDecoration(

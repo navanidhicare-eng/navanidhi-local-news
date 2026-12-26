@@ -305,6 +305,7 @@ export default function AdminDashboardPage() {
   const [reporterMandalFilter, setReporterMandalFilter] = useState("All");
   const [reporterQuery, setReporterQuery] = useState("");
   const [selectedReporterUid, setSelectedReporterUid] = useState<string | null>(null);
+  const [idCardReporter, setIdCardReporter] = useState<ReporterItem | null>(null);
   const [subBusyUid, setSubBusyUid] = useState<string | null>(null);
   const [photoBusyUid, setPhotoBusyUid] = useState<string | null>(null);
   const [editProfileState, setEditProfileState] = useState<{
@@ -1895,6 +1896,167 @@ export default function AdminDashboardPage() {
                           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-amber-600/50 text-amber-300 text-xs font-semibold transition-colors duration-300 cursor-pointer"
                         >
                           <span>Edit Profile</span>
+                        </button>
+                        {r.accountType !== "poster_maker" && (
+                          <button
+                            type="button"
+                            onClick={() => setIdCardReporter(r)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0B3EA8] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition-colors duration-300 cursor-pointer"
+                          >
+                            <span>Press ID Card</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {idCardReporter && (() => {
+                const rr = idCardReporter;
+                const year = rr.createdAt
+                  ? new Date(rr.createdAt).getFullYear()
+                  : new Date().getFullYear();
+                const shortCode = rr.uid.replace(/-/g, "").slice(-5).toUpperCase();
+                const idNo = `NVN-${year}-${shortCode}`;
+                const verifyUrl = `https://news.navanidhi.org/verify/${rr.uid}`;
+                const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(verifyUrl)}`;
+                return (
+                  <div
+                    className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+                    onClick={() => setIdCardReporter(null)}
+                  >
+                    <div
+                      className="w-full max-w-sm rounded-2xl bg-[#181818] border border-[#272727] p-5 flex flex-col gap-4 shadow-2xl max-h-[95vh] overflow-y-auto"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="text-sm font-semibold text-white">
+                            Press ID Card — {rr.name}
+                          </h4>
+                          <p className="text-[11px] text-neutral-400">
+                            Scan QR to verify live status (Active / Suspended)
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIdCardReporter(null)}
+                          className="p-1.5 rounded-lg bg-[#1F1F1F] text-neutral-300 cursor-pointer"
+                        >
+                          <Icon name="x" className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="relative w-full aspect-[886/1506] rounded-xl overflow-hidden shadow-xl bg-white mx-auto">
+                        <img
+                          src="/images/id_card_template.jpg"
+                          alt="ID Card Template"
+                          className="w-full h-full object-fill"
+                        />
+                        {/* Photo */}
+                        <div
+                          className="absolute rounded-md overflow-hidden bg-white flex items-center justify-center"
+                          style={{
+                            left: "32.62%",
+                            top: "39.71%",
+                            width: "34.76%",
+                            height: "20.45%",
+                          }}
+                        >
+                          {rr.photoUrl ? (
+                            <img
+                              src={rr.photoUrl}
+                              alt={rr.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span className="text-3xl font-bold text-slate-400">
+                              {rr.name.slice(0, 1).toUpperCase()}
+                            </span>
+                          )}
+                        </div>
+                        {/* Name */}
+                        <div
+                          className="absolute left-[6%] right-[6%] flex items-center justify-center text-center font-black text-[#0F2557] uppercase leading-none"
+                          style={{
+                            top: "61.2%",
+                            height: "5.5%",
+                            fontSize: "clamp(14px, 4.2vw, 20px)",
+                          }}
+                        >
+                          {rr.name}
+                        </div>
+                        {/* QR Code */}
+                        <div
+                          className="absolute bg-white rounded-md border border-[#0F2557] p-1 overflow-hidden"
+                          style={{
+                            left: "2.93%",
+                            top: "74.24%",
+                            width: "25.73%",
+                            height: "15.14%",
+                          }}
+                        >
+                          <img
+                            src={qrImgUrl}
+                            alt="Verification QR"
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        {/* Values */}
+                        <div
+                          className="absolute right-[3%] flex items-center font-extrabold text-[#0F2557] text-[12px] sm:text-[13.5px] truncate"
+                          style={{ left: "57.1%", top: "75.5%", height: "2.4%" }}
+                        >
+                          {idNo}
+                        </div>
+                        <div
+                          className="absolute right-[3%] flex items-center font-bold text-[#0F2557] text-[12.5px] sm:text-[14px] truncate"
+                          style={{ left: "57.1%", top: "78.7%", height: "2.4%" }}
+                        >
+                          {rr.mandal}
+                        </div>
+                        <div
+                          className="absolute right-[3%] flex items-center font-bold text-[#0F2557] text-[12.5px] sm:text-[14px] truncate"
+                          style={{ left: "57.1%", top: "81.9%", height: "2.4%" }}
+                        >
+                          {rr.district}
+                        </div>
+                        <div
+                          className="absolute right-[3%] flex items-center font-extrabold text-[#0F2557] text-[12px] sm:text-[13.5px] truncate"
+                          style={{ left: "57.1%", top: "85.1%", height: "2.4%" }}
+                        >
+                          {rr.phone}
+                        </div>
+                        {/* Authorized Signature */}
+                        <img
+                          src="/images/authorized_signature.png"
+                          alt="Authorized Signature"
+                          className="absolute object-contain object-bottom pointer-events-none"
+                          style={{
+                            right: "7.5%",
+                            top: "86.8%",
+                            width: "21%",
+                            height: "4.9%",
+                          }}
+                        />
+                      </div>
+
+                      <div className="flex gap-2 justify-end pt-1">
+                        <a
+                          href={verifyUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-3 py-2 rounded-lg bg-[#1F1F1F] hover:bg-[#272727] border border-[#313131] text-xs font-semibold text-emerald-400"
+                        >
+                          Test QR Link →
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => window.print()}
+                          className="px-3.5 py-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-semibold text-white cursor-pointer"
+                        >
+                          Print
                         </button>
                       </div>
                     </div>

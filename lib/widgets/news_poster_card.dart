@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,9 +17,10 @@ enum PosterTemplate {
 }
 
 enum PosterPhotoLayout {
-  single('1 ఫోటో'),
-  sideBySide('పక్కపక్కనే (2)'),
-  topBottom('పైన కింద (2)');
+  single('1 Photo'),
+  sideBySide('Side by Side'),
+  topBottom('Top & Bottom'),
+  noImage('Logo');
 
   final String label;
   const PosterPhotoLayout(this.label);
@@ -143,6 +145,36 @@ class NewsPosterCard extends StatelessWidget {
   }
 
   Widget _buildPhotoSection() {
+    if (photoLayout == PosterPhotoLayout.noImage) {
+      return AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Container(
+          color: Colors.white,
+          padding: const EdgeInsets.all(20),
+          alignment: Alignment.center,
+          child: showNavanidhiBranding
+              ? Image.asset(
+                  'assets/images/navanidhi_wordmark.png',
+                  fit: BoxFit.contain,
+                )
+              : (customLogoBytes != null
+                  ? Image.memory(
+                      customLogoBytes!,
+                      fit: BoxFit.contain,
+                    )
+                  : Text(
+                      brandName.isNotEmpty ? brandName : 'నవనిధి లోకల్ న్యూస్',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Color(0xFF0F2557),
+                        fontSize: 24,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    )),
+        ),
+      );
+    }
+
     if (photoLayout == PosterPhotoLayout.sideBySide) {
       return AspectRatio(
         aspectRatio: 16 / 9,
@@ -315,6 +347,8 @@ class NewsPosterCard extends StatelessWidget {
   Widget _buildPaperCutPoster() {
     final today = DateFormat('dd MMM yyyy').format(publishedAt ?? DateTime.now());
     final place = [mandal, district].where((s) => s.isNotEmpty).join(', ');
+    final effectiveHeadlineStyle = headlineStyle ?? GoogleFonts.mandali();
+    final effectiveBodyStyle = bodyStyle ?? GoogleFonts.mandali();
 
     return Container(
       decoration: BoxDecoration(
@@ -375,7 +409,7 @@ class NewsPosterCard extends StatelessWidget {
                   Text(
               headline.isEmpty ? 'వార్త హెడ్‌లైన్ ఇక్కడ కనిపిస్తుంది' : headline,
               textAlign: TextAlign.center,
-              style: (headlineStyle ?? const TextStyle()).copyWith(
+              style: effectiveHeadlineStyle.copyWith(
                 color: headlineColor ?? const Color(0xFF111827),
                 fontSize: headlineFontSize ?? 20,
                 fontWeight: FontWeight.w900,
@@ -387,8 +421,8 @@ class NewsPosterCard extends StatelessWidget {
               Text(
                 subHeading,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFFB91C1C),
+                style: effectiveBodyStyle.copyWith(
+                  color: const Color(0xFFB91C1C),
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                   height: 1.3,
@@ -413,7 +447,7 @@ class NewsPosterCard extends StatelessWidget {
                 ?_buildWatermarkOverlay(),
                 Text.rich(
                   TextSpan(
-                    style: (bodyStyle ?? const TextStyle()).copyWith(
+                    style: effectiveBodyStyle.copyWith(
                       color: const Color(0xFF111827),
                       fontSize: 15,
                       fontWeight: FontWeight.w500,
@@ -467,7 +501,7 @@ class NewsPosterCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'రిపోర్టర్: ${reporterName.isNotEmpty ? reporterName : 'Reporter Name'}',
+                    'రిపోర్టర్: ${reporterName.isNotEmpty ? reporterName : 'Reporter Name'} News',
                     style: const TextStyle(
                       color: Color(0xFF111827),
                       fontWeight: FontWeight.bold,
@@ -641,7 +675,7 @@ class NewsPosterCard extends StatelessWidget {
                     headline.isEmpty ? 'హెడ్‌లైన్ ఇక్కడ కనిపిస్తుంది' : headline,
                     textAlign: TextAlign.center,
                     style: (headlineStyle ??
-                            const TextStyle(
+                            GoogleFonts.mandali(
                               fontWeight: FontWeight.bold,
                               color: Colors.white,
                               height: 1.3,
@@ -658,7 +692,7 @@ class NewsPosterCard extends StatelessWidget {
                     child: Text(
                       subHeading,
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: (bodyStyle ?? GoogleFonts.mandali()).copyWith(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                         color: headlineStripColor,
@@ -682,10 +716,10 @@ class NewsPosterCard extends StatelessWidget {
                             ? TextOverflow.ellipsis
                             : TextOverflow.clip,
                         style: bodyStyle ??
-                            const TextStyle(
+                            GoogleFonts.mandali(
                               fontSize: 15,
                               fontWeight: FontWeight.w500,
-                              color: Color(0xFF111827),
+                              color: const Color(0xFF111827),
                               height: 1.55,
                             ),
                       ),
@@ -730,9 +764,7 @@ class NewsPosterCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        reporterName.isNotEmpty
-                            ? reporterName
-                            : 'Reporter Name',
+                        '${reporterName.isNotEmpty ? reporterName : 'Reporter Name'} News',
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,

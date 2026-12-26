@@ -78,9 +78,9 @@ class AppConstants {
 
   // Telugu Google Fonts supported in Poster Editor
   static const List<String> teluguFonts = [
+    'Mandali',
     'Noto Sans Telugu',
     'Noto Serif Telugu',
-    'Mandali',
     'Ramabhadra',
     'NTR',
     'Mallanna',
