@@ -177,6 +177,7 @@ function getAdTheme(adType: string) {
 
 function FullScreenAdCard({
   ad,
+  isActive,
   selectedMandal,
   onOpenFilter,
   onShare,
@@ -188,6 +189,7 @@ function FullScreenAdCard({
   onNext,
 }: {
   ad: WebAd;
+  isActive: boolean;
   selectedMandal: string;
   onOpenFilter: () => void;
   onShare: (ad: WebAd, imageUrl: string) => void;
@@ -203,48 +205,79 @@ function FullScreenAdCard({
     [ad.imageUrl, ad.extraImages]
   );
   const [slide, setSlide] = useState(0);
+  const [dragX, setDragX] = useState(0);
+  const [peekPct, setPeekPct] = useState(0);
+  const [isSlideDragging, setIsSlideDragging] = useState(false);
   const touchXRef = useRef<number | null>(null);
   const touchYRef = useRef<number | null>(null);
+  const slideAxisRef = useRef<"x" | "y" | null>(null);
+  const dragXRef = useRef(0);
+  const hasPeekedRef = useRef(false);
   const theme = getAdTheme(ad.adType);
 
   useEffect(() => {
     if (slide >= images.length) setSlide(0);
   }, [images.length, slide]);
 
+  // One-time subtle "peek" nudge when the reader lands on a multi-image ad card
   useEffect(() => {
-    if (images.length <= 1) return;
-    const t = setInterval(() => setSlide((s) => (s + 1) % images.length), 4000);
-    return () => clearInterval(t);
-  }, [images.length, slide]);
-
-  const goPrevSlide = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    if (images.length <= 1) return;
-    setSlide((s) => (s - 1 + images.length) % images.length);
-  };
-
-  const goNextSlide = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    if (images.length <= 1) return;
-    setSlide((s) => (s + 1) % images.length);
-  };
+    if (!isActive || images.length <= 1 || hasPeekedRef.current || slide !== 0) return;
+    hasPeekedRef.current = true;
+    const t1 = window.setTimeout(() => setPeekPct(-20), 420);
+    const t2 = window.setTimeout(() => setPeekPct(0), 1020);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [isActive, images.length, slide]);
 
   const handleSlideTouchStart = (e: React.TouchEvent) => {
     if (images.length <= 1 || e.touches.length !== 1) return;
+    setPeekPct(0);
     touchXRef.current = e.touches[0].clientX;
     touchYRef.current = e.touches[0].clientY;
+    slideAxisRef.current = null;
+    dragXRef.current = 0;
   };
 
-  const handleSlideTouchEnd = (e: React.TouchEvent) => {
+  const handleSlideTouchMove = (e: React.TouchEvent) => {
     if (images.length <= 1 || touchXRef.current === null || touchYRef.current === null) return;
-    const dx = e.changedTouches[0].clientX - touchXRef.current;
-    const dy = e.changedTouches[0].clientY - touchYRef.current;
+    const dx = e.touches[0].clientX - touchXRef.current;
+    const dy = e.touches[0].clientY - touchYRef.current;
+
+    if (slideAxisRef.current === null) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      slideAxisRef.current = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
+    }
+
+    if (slideAxisRef.current === "x") {
+      e.stopPropagation();
+      e.nativeEvent.stopPropagation();
+      // Subtle rubber-band resistance at first & last slide
+      const atStart = slide === 0 && dx > 0;
+      const atEnd = slide === images.length - 1 && dx < 0;
+      const damped = atStart || atEnd ? dx * 0.32 : dx;
+      dragXRef.current = damped;
+      setIsSlideDragging(true);
+      setDragX(damped);
+    }
+  };
+
+  const handleSlideTouchEnd = () => {
+    if (slideAxisRef.current === "x") {
+      const dx = dragXRef.current;
+      if (dx < -48 && slide < images.length - 1) {
+        setSlide((s) => Math.min(images.length - 1, s + 1));
+      } else if (dx > 48 && slide > 0) {
+        setSlide((s) => Math.max(0, s - 1));
+      }
+    }
     touchXRef.current = null;
     touchYRef.current = null;
-    if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      if (dx < 0) goNextSlide();
-      else goPrevSlide();
-    }
+    slideAxisRef.current = null;
+    dragXRef.current = 0;
+    setIsSlideDragging(false);
+    setDragX(0);
   };
 
   return (
@@ -267,63 +300,64 @@ function FullScreenAdCard({
 
       <div
         onTouchStart={handleSlideTouchStart}
+        onTouchMove={handleSlideTouchMove}
         onTouchEnd={handleSlideTouchEnd}
-        className={`relative flex-1 min-h-0 flex items-center justify-center p-0 overflow-hidden ${theme.stageBg}`}
+        onTouchCancel={handleSlideTouchEnd}
+        className={`relative flex-1 min-h-0 overflow-hidden ${theme.stageBg}`}
       >
-        {images[slide] && (
-          <>
-            {/* Soft blurred backdrop fills edge-to-edge so there are no empty gaps */}
-            <img
-              aria-hidden="true"
-              src={images[slide]}
-              alt=""
-              className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-45 select-none"
-            />
-            {/* Foreground ad image shows 100% uncropped text & logo */}
-            <img
-              key={`${ad.adId}-${slide}`}
-              src={images[slide]}
-              alt={ad.title || theme.label}
-              className="relative z-10 max-h-full max-w-full w-auto h-auto object-contain"
-            />
-          </>
-        )}
+        {/* Smooth horizontal sliding track following the user's finger 1:1 */}
+        <div
+          className="flex h-full w-full will-change-transform"
+          style={{
+            transform: `translate3d(calc(-${slide * 100}% + ${peekPct}% + ${dragX}px), 0, 0)`,
+            transition: isSlideDragging
+              ? "none"
+              : peekPct !== 0
+                ? "transform 480ms cubic-bezier(0.22, 1, 0.36, 1)"
+                : "transform 340ms cubic-bezier(0.22, 1, 0.36, 1)",
+          }}
+        >
+          {images.map((imgSrc, idx) => (
+            <div
+              key={`${ad.adId}-slide-${idx}`}
+              className="relative w-full h-full shrink-0 flex items-center justify-center overflow-hidden"
+            >
+              {/* Soft blurred backdrop fills edge-to-edge so there are no empty gaps */}
+              <img
+                aria-hidden="true"
+                src={imgSrc}
+                alt=""
+                draggable={false}
+                className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-45 select-none"
+              />
+              {/* Foreground ad image shows 100% uncropped text & logo */}
+              <img
+                src={imgSrc}
+                alt={ad.title || theme.label}
+                draggable={false}
+                className="relative z-10 max-h-full max-w-full w-auto h-auto object-contain select-none"
+              />
+            </div>
+          ))}
+        </div>
 
         {images.length > 1 && (
-          <>
-            <button
-              type="button"
-              onClick={goPrevSlide}
-              aria-label="Previous slide"
-              className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white text-lg font-bold flex items-center justify-center"
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              onClick={goNextSlide}
-              aria-label="Next slide"
-              className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white text-lg font-bold flex items-center justify-center"
-            >
-              ›
-            </button>
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex gap-1.5 bg-black/45 px-2.5 py-1.5 rounded-full max-w-[90%] overflow-hidden">
-              {images.map((_, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSlide(idx);
-                  }}
-                  aria-label={`Slide ${idx + 1}`}
-                  className={`h-1.5 rounded-full transition-all ${
-                    idx === slide ? "w-4 bg-[#facc15]" : "w-1.5 bg-white/65"
-                  }`}
-                />
-              ))}
-            </div>
-          </>
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex gap-1.5 bg-black/45 px-2.5 py-1.5 rounded-full max-w-[90%] overflow-hidden">
+            {images.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSlide(idx);
+                }}
+                aria-label={`Slide ${idx + 1}`}
+                className={`h-1.5 rounded-full transition-all ${
+                  idx === slide ? "w-4 bg-[#facc15]" : "w-1.5 bg-white/65"
+                }`}
+              />
+            ))}
+          </div>
         )}
       </div>
 
@@ -1561,6 +1595,7 @@ export default function NewsFeedClient({
       return (
         <FullScreenAdCard
           ad={item.ad}
+          isActive={isActive}
           selectedMandal={selectedMandal}
           onOpenFilter={() => setFilterOpen(true)}
           onShare={shareAdOnWhatsApp}
