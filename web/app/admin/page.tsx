@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminTechniciansTab from "@/components/AdminTechniciansTab";
+import AdminJobsTab from "@/components/AdminJobsTab";
 
-type Tab = "dashboard" | "reporters" | "ads" | "technicians" | "locations" | "news" | "health";
+type Tab = "dashboard" | "reporters" | "ads" | "technicians" | "jobs" | "locations" | "news" | "health";
 type ReporterFilter = "all" | "pending" | "approved" | "rejected";
 
 interface ReporterItem {
@@ -1155,6 +1156,7 @@ export default function AdminDashboardPage() {
     { id: "reporters", label: "Reporters & KYC", icon: "users", badge: pendingCount },
     { id: "ads", label: "Advertisements", icon: "megaphone" },
     { id: "technicians", label: "Technicians", icon: "users" },
+    { id: "jobs", label: "Local Jobs", icon: "newspaper" },
     { id: "locations", label: "Districts & Mandals", icon: "mapPin" },
     { id: "news", label: "Active News", icon: "newspaper" },
     { id: "health", label: "System Health", icon: "shield" },
@@ -3160,6 +3162,10 @@ export default function AdminDashboardPage() {
 
           {tab === "technicians" && (
             <AdminTechniciansTab api={api} mandals={mandals} />
+          )}
+
+          {tab === "jobs" && (
+            <AdminJobsTab api={api} mandals={mandals} />
           )}
 
           {tab === "locations" && (

@@ -3,6 +3,7 @@ import { handle } from "hono/vercel";
 import { appCors, securityHeaders } from "@/server/middleware/security";
 import { adminRoutes } from "@/server/routes/admin";
 import { authRoutes } from "@/server/routes/auth";
+import { jobsRoutes } from "@/server/routes/jobs";
 import { mediaRoutes } from "@/server/routes/media";
 import { newsRoutes } from "@/server/routes/news";
 import { paymentRoutes } from "@/server/routes/payments";
@@ -36,6 +37,7 @@ app.route("/", authRoutes);
 app.route("/", mediaRoutes);
 app.route("/", newsRoutes);
 app.route("/", servicesRoutes);
+app.route("/", jobsRoutes);
 app.route("/", paymentRoutes);
 app.route("/", adminRoutes);
 
