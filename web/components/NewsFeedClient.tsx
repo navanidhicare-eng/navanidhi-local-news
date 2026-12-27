@@ -134,6 +134,47 @@ type DeckItem =
   | { kind: "news"; key: string; post: WebNewsPost; isHighlighted?: boolean }
   | { kind: "ad"; key: string; ad: WebAd };
 
+function getAdTheme(adType: string) {
+  switch (adType) {
+    case "birthday":
+      return {
+        label: "🎂 పుట్టినరోజు శుభాకాంక్షలు",
+        outerBg: "bg-[#fff1f2] border-[#fda4af]",
+        barBg: "bg-[#ffe4e6] border-[#fecdd3]",
+        badgeBg: "bg-[#be123c] text-white",
+        stageBg: "bg-[#fff5f6]",
+        ctaBg: "bg-[#be123c]",
+      };
+    case "anniversary":
+      return {
+        label: "💐 పెళ్లి రోజు శుభాకాంక్షలు",
+        outerBg: "bg-[#fdf4f5] border-[#d6b384]",
+        barBg: "bg-[#fae8ea] border-[#e7cbd0]",
+        badgeBg: "bg-[#881337] text-[#fef3c7]",
+        stageBg: "bg-[#fcf2f3]",
+        ctaBg: "bg-[#881337]",
+      };
+    case "condolence":
+      return {
+        label: "వర్ధంతి / సంతాపం",
+        outerBg: "bg-[#f1f5f9] border-[#cbd5e1]",
+        barBg: "bg-[#e2e8f0] border-[#cbd5e1]",
+        badgeBg: "bg-[#334155] text-white",
+        stageBg: "bg-[#eef2f6]",
+        ctaBg: "bg-[#334155]",
+      };
+    default:
+      return {
+        label: "ప్రకటన • SPONSORED",
+        outerBg: "bg-[#fdf8ec] border-[#e5d5b5]",
+        barBg: "bg-[#fffaf0] border-[#e7e2d8]",
+        badgeBg: "bg-[#b45309] text-white",
+        stageBg: "bg-[#f4efe6]",
+        ctaBg: "bg-[#b45309]",
+      };
+  }
+}
+
 function FullScreenAdCard({
   ad,
   selectedMandal,
@@ -158,69 +199,138 @@ function FullScreenAdCard({
   onNext: () => void;
 }) {
   const images = useMemo(
-    () => [ad.imageUrl, ...(ad.extraImages || [])].filter(Boolean),
+    () => [ad.imageUrl, ...(ad.extraImages || [])].filter(Boolean).slice(0, 10),
     [ad.imageUrl, ad.extraImages]
   );
   const [slide, setSlide] = useState(0);
+  const touchXRef = useRef<number | null>(null);
+  const touchYRef = useRef<number | null>(null);
+  const theme = getAdTheme(ad.adType);
+
+  useEffect(() => {
+    if (slide >= images.length) setSlide(0);
+  }, [images.length, slide]);
 
   useEffect(() => {
     if (images.length <= 1) return;
-    const t = setInterval(() => setSlide((s) => (s + 1) % images.length), 3500);
+    const t = setInterval(() => setSlide((s) => (s + 1) % images.length), 4000);
     return () => clearInterval(t);
-  }, [images.length]);
+  }, [images.length, slide]);
+
+  const goPrevSlide = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (images.length <= 1) return;
+    setSlide((s) => (s - 1 + images.length) % images.length);
+  };
+
+  const goNextSlide = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (images.length <= 1) return;
+    setSlide((s) => (s + 1) % images.length);
+  };
+
+  const handleSlideTouchStart = (e: React.TouchEvent) => {
+    if (images.length <= 1 || e.touches.length !== 1) return;
+    touchXRef.current = e.touches[0].clientX;
+    touchYRef.current = e.touches[0].clientY;
+  };
+
+  const handleSlideTouchEnd = (e: React.TouchEvent) => {
+    if (images.length <= 1 || touchXRef.current === null || touchYRef.current === null) return;
+    const dx = e.changedTouches[0].clientX - touchXRef.current;
+    const dy = e.changedTouches[0].clientY - touchYRef.current;
+    touchXRef.current = null;
+    touchYRef.current = null;
+    if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (dx < 0) goNextSlide();
+      else goPrevSlide();
+    }
+  };
 
   return (
-    <aside className="h-full w-full flex flex-col bg-[#fdf8ec] rounded-2xl border border-[#e5d5b5] shadow-2xl overflow-hidden">
-      <div className="px-4 py-2.5 flex items-center justify-between border-b border-[#e7e2d8] bg-[#fffaf0] shrink-0">
-        <span className="px-2.5 py-0.5 rounded-full bg-[#b45309] text-white text-[11px] font-bold tracking-wide">
-          ప్రకటన • SPONSORED
+    <aside className={`h-full w-full flex flex-col rounded-2xl border shadow-2xl overflow-hidden ${theme.outerBg}`}>
+      <div className={`px-3.5 py-2.5 flex items-center justify-between gap-2 border-b shrink-0 ${theme.barBg}`}>
+        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide truncate ${theme.badgeBg}`}>
+          {theme.label}
         </span>
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs text-[#57534e] font-semibold truncate max-w-[140px]">
-            {ad.title || "Advertisement"}
-          </span>
-          <span className="px-1.5 py-0.5 rounded bg-[#f4efe6] text-[#78716c] font-mono text-[10px] font-bold shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {images.length > 1 && (
+            <span className="px-1.5 py-0.5 rounded bg-black/10 text-[#141413] font-mono text-[10px] font-bold shrink-0">
+              {slide + 1}/{images.length}
+            </span>
+          )}
+          <span className="px-1.5 py-0.5 rounded bg-white/70 text-[#57534e] font-mono text-[10px] font-bold shrink-0">
             {pageLabel}
           </span>
         </div>
       </div>
 
-      <div className="relative flex-1 min-h-0 flex items-center justify-center bg-[#f4efe6] p-3">
+      <div
+        onTouchStart={handleSlideTouchStart}
+        onTouchEnd={handleSlideTouchEnd}
+        className={`relative flex-1 min-h-0 flex items-center justify-center p-2.5 overflow-hidden ${theme.stageBg}`}
+      >
         {images[slide] && (
           <img
+            key={`${ad.adId}-${slide}`}
             src={images[slide]}
-            alt={ad.title || "Advertisement"}
+            alt={ad.title || theme.label}
             className="max-h-full max-w-full w-auto h-auto rounded-xl object-contain shadow-md"
           />
         )}
+
         {images.length > 1 && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-1.5 bg-black/50 px-2.5 py-1.5 rounded-full">
-            {images.map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSlide(idx);
-                }}
-                aria-label={`Slide ${idx + 1}`}
-                className={`h-2 rounded-full transition-all ${
-                  idx === slide ? "w-5 bg-[#facc15]" : "w-2 bg-white/60"
-                }`}
-              />
-            ))}
-          </div>
+          <>
+            <button
+              type="button"
+              onClick={goPrevSlide}
+              aria-label="Previous slide"
+              className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white text-lg font-bold flex items-center justify-center"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              onClick={goNextSlide}
+              aria-label="Next slide"
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white text-lg font-bold flex items-center justify-center"
+            >
+              ›
+            </button>
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5 bg-black/45 px-2.5 py-1.5 rounded-full max-w-[90%] overflow-hidden">
+              {images.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSlide(idx);
+                  }}
+                  aria-label={`Slide ${idx + 1}`}
+                  className={`h-1.5 rounded-full transition-all ${
+                    idx === slide ? "w-4 bg-[#facc15]" : "w-1.5 bg-white/65"
+                  }`}
+                />
+              ))}
+            </div>
+          </>
         )}
       </div>
 
-      <div className="px-3.5 py-2.5 border-t border-[#e7e2d8] bg-[#fffaf0] flex items-center justify-between gap-2 shrink-0">
+      {ad.title && (
+        <div className={`px-3.5 py-1.5 border-t text-center text-xs font-bold text-[#141413] truncate shrink-0 ${theme.barBg}`}>
+          {ad.title}
+        </div>
+      )}
+
+      <div className={`px-3.5 py-2.5 border-t flex items-center justify-between gap-2 shrink-0 ${theme.barBg}`}>
         <div className="flex items-center gap-1.5 min-w-0">
           {ad.clickUrl ? (
             <a
               href={ad.clickUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-3 py-1.5 rounded-full bg-[#b45309] text-white text-[11px] font-bold hover:opacity-95 shadow-xs shrink-0"
+              className={`px-3 py-1.5 rounded-full text-white text-[11px] font-bold hover:opacity-95 shadow-xs shrink-0 ${theme.ctaBg}`}
             >
               వివరాలు →
             </a>
@@ -252,11 +362,7 @@ function FullScreenAdCard({
             title="WhatsApp లో షేర్ చేయండి"
             className="h-8 px-2.5 rounded-full bg-[#16a34a] disabled:opacity-60 text-white text-[11px] font-bold hover:opacity-95 shadow-xs shrink-0 inline-flex items-center justify-center gap-1"
           >
-            {sharing ? (
-              "..."
-            ) : (
-              <WhatsAppIcon className="w-4 h-4" />
-            )}
+            {sharing ? "..." : <WhatsAppIcon className="w-4 h-4" />}
           </button>
           <button
             type="button"

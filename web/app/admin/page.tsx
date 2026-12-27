@@ -369,14 +369,15 @@ export default function AdminDashboardPage() {
   const [adTitle, setAdTitle] = useState("");
   const [adUrl, setAdUrl] = useState("");
   const [adMandal, setAdMandal] = useState("All");
-  const [adType, setAdType] = useState("standard");
+  const [adType, setAdType] = useState("fullpage");
   const [adAfterNews, setAdAfterNews] = useState(4);
   const [adDurationMode, setAdDurationMode] = useState<"none" | "days" | "date">("none");
   const [adDurationDays, setAdDurationDays] = useState(30);
   const [adEndDate, setAdEndDate] = useState("");
   const [adActive, setAdActive] = useState(true);
-  const [extraFiles, setExtraFiles] = useState<(File | null)[]>([null, null, null]);
-  const [extraUrls, setExtraUrls] = useState<string[]>(["", "", ""]);
+  const [extraSlotCount, setExtraSlotCount] = useState(0);
+  const [extraFiles, setExtraFiles] = useState<(File | null)[]>(() => Array(9).fill(null));
+  const [extraUrls, setExtraUrls] = useState<string[]>(() => Array(9).fill(""));
   const [adMsg, setAdMsg] = useState("");
 
   // Location form
@@ -953,13 +954,11 @@ export default function AdminDashboardPage() {
     try {
       const imageUrl = adFile ? await uploadAdImage(adFile) : adImageUrl.trim();
       const extraImages: string[] = [];
-      if (adType === "slider" || adType === "detail") {
-        for (let i = 0; i < 3; i++) {
-          if (extraFiles[i]) {
-            extraImages.push(await uploadAdImage(extraFiles[i]!));
-          } else if (extraUrls[i]?.trim()) {
-            extraImages.push(extraUrls[i].trim());
-          }
+      for (let i = 0; i < extraSlotCount; i++) {
+        if (extraFiles[i]) {
+          extraImages.push(await uploadAdImage(extraFiles[i]!));
+        } else if (extraUrls[i]?.trim()) {
+          extraImages.push(extraUrls[i].trim());
         }
       }
       if (adDurationMode === "date" && !adEndDate) {
@@ -988,8 +987,9 @@ export default function AdminDashboardPage() {
       setAdDurationMode("none");
       setAdDurationDays(30);
       setAdEndDate("");
-      setExtraFiles([null, null, null]);
-      setExtraUrls(["", "", ""]);
+      setExtraSlotCount(0);
+      setExtraFiles(Array(9).fill(null));
+      setExtraUrls(Array(9).fill(""));
       setAdMsg("Advertisement published.");
       await loadAll(token);
     } catch (err) {
@@ -2723,58 +2723,92 @@ export default function AdminDashboardPage() {
                     onChange={(e) => setAdType(e.target.value)}
                     className={inputClass}
                   >
-                    <option value="standard">Standard Banner</option>
-                    <option value="slider">Slider Ad (Up to 4 images)</option>
-                    <option value="fullpage">Full Page Vertical Ad</option>
-                    <option value="detail">News Detail Ad (Up to 4 images)</option>
+                    <option value="fullpage">Full Page Ad (ప్రకటన)</option>
+                    <option value="birthday">Birthday Wish (పుట్టినరోజు శుభాకాంక్షలు)</option>
+                    <option value="anniversary">Anniversary Wish (పెళ్లి రోజు శుభాకాంక్షలు)</option>
+                    <option value="condolence">Vardhanthi / Condolence (వర్ధంతి / సంతాపం)</option>
                   </select>
                 </div>
-                {adType !== "detail" && (
-                  <div>
-                    <label className="text-xs font-medium text-neutral-300 block mb-2">
-                      Insert After News Count
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={adAfterNews}
-                      onChange={(e) => setAdAfterNews(Number(e.target.value))}
-                      className={inputClass}
-                    />
-                  </div>
-                )}
-                {(adType === "slider" || adType === "detail") && (
-                  <div className="p-3 rounded-xl bg-[#1F1F1F] border border-[#313131] flex flex-col gap-3">
+                <div>
+                  <label className="text-xs font-medium text-neutral-300 block mb-2">
+                    Insert After News Count
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={adAfterNews}
+                    onChange={(e) => setAdAfterNews(Number(e.target.value))}
+                    className={inputClass}
+                  />
+                </div>
+                <div className="p-3 rounded-xl bg-[#1F1F1F] border border-[#313131] flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="text-xs font-semibold text-amber-400">
-                      Extra Carousel Images (Images 2, 3, 4)
+                      Side-Scroll Images ({1 + extraSlotCount} / 10)
                     </div>
-                    {[0, 1, 2].map((i) => (
-                      <div key={i} className="grid grid-cols-1 gap-2">
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) => {
-                            const next = [...extraFiles];
-                            next[i] = e.target.files?.[0] || null;
-                            setExtraFiles(next);
-                          }}
-                          className="text-xs text-neutral-300"
-                        />
-                        <input
-                          type="url"
-                          value={extraUrls[i]}
-                          onChange={(e) => {
-                            const next = [...extraUrls];
-                            next[i] = e.target.value;
-                            setExtraUrls(next);
-                          }}
-                          placeholder={`Image ${i + 2} URL`}
-                          className={inputClass}
-                        />
-                      </div>
-                    ))}
+                    {extraSlotCount < 9 && (
+                      <button
+                        type="button"
+                        onClick={() => setExtraSlotCount((c) => Math.min(9, c + 1))}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-[11px] font-semibold text-amber-300"
+                      >
+                        + Add Image
+                      </button>
+                    )}
                   </div>
-                )}
+                  {extraSlotCount === 0 && (
+                    <div className="text-[11px] text-neutral-400">
+                      Single vertical image now. Tap &ldquo;+ Add Image&rdquo; to add up to 10 side-scrolling images.
+                    </div>
+                  )}
+                  {Array.from({ length: extraSlotCount }).map((_, i) => (
+                    <div key={i} className="grid grid-cols-1 gap-2 pt-2 border-t border-[#313131]">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-medium text-neutral-300">
+                          Image #{i + 2}
+                        </span>
+                        {i === extraSlotCount - 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nf = [...extraFiles];
+                              const nu = [...extraUrls];
+                              nf[i] = null;
+                              nu[i] = "";
+                              setExtraFiles(nf);
+                              setExtraUrls(nu);
+                              setExtraSlotCount((c) => Math.max(0, c - 1));
+                            }}
+                            className="text-[10px] font-semibold text-red-400 hover:underline"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          const next = [...extraFiles];
+                          next[i] = e.target.files?.[0] || null;
+                          setExtraFiles(next);
+                        }}
+                        className="text-xs text-neutral-300"
+                      />
+                      <input
+                        type="url"
+                        value={extraUrls[i] || ""}
+                        onChange={(e) => {
+                          const next = [...extraUrls];
+                          next[i] = e.target.value;
+                          setExtraUrls(next);
+                        }}
+                        placeholder={`Image ${i + 2} URL`}
+                        className={inputClass}
+                      />
+                    </div>
+                  ))}
+                </div>
                 <div className="flex flex-col gap-2">
                   <label className="text-xs font-semibold text-neutral-300">
                     Ad Validity / Auto-Close
@@ -2782,6 +2816,7 @@ export default function AdminDashboardPage() {
                   <div className="flex flex-wrap gap-1.5">
                     {[
                       { label: "No Expiry", mode: "none" as const, days: 0 },
+                      { label: "1 Day", mode: "days" as const, days: 1 },
                       { label: "7 Days", mode: "days" as const, days: 7 },
                       { label: "15 Days", mode: "days" as const, days: 15 },
                       { label: "30 Days", mode: "days" as const, days: 30 },

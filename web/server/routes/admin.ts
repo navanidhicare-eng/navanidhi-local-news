@@ -75,9 +75,9 @@ adminRoutes.post("/admin/ads", async (c) => {
   const body = parsed.data;
 
   const adId = randomUUID();
-  const adType = body.adType || "standard";
+  const adType = body.adType || "fullpage";
   const showAfterNews = Math.max(1, body.showAfterNews || 4);
-  const extraImages = (body.extraImages || []).filter((u) => u.length > 0).slice(0, 3);
+  const extraImages = (body.extraImages || []).filter((u) => u.length > 0).slice(0, 9);
 
   let expireAt: Date | null = null;
   if (body.expireAt) {

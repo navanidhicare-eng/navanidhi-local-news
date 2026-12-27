@@ -133,13 +133,15 @@ export const createAdSchema = z.object({
     .refine(isSafeClickUrl, "Unsupported click URL protocol")
     .optional(),
   targetMandal: z.string().trim().max(80).optional(),
-  adType: z.enum(["standard", "slider", "fullpage", "detail"]).optional(),
+  adType: z
+    .enum(["fullpage", "birthday", "anniversary", "condolence", "standard", "slider", "detail"])
+    .optional(),
   showAfterNews: z.number().int().min(1).max(50).optional(),
   extraImages: z
     .array(
       z.string().trim().max(600).refine(isSafeHttpImageUrl, "Invalid extra image URL")
     )
-    .max(3)
+    .max(9)
     .optional(),
   isActive: z.boolean().optional(),
   durationDays: z.number().int().min(1).max(3650).nullable().optional(),
