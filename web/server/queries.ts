@@ -87,6 +87,36 @@ export async function getPostById(postId: string): Promise<WebNewsPost | null> {
   return post;
 }
 
+export async function getPostByShortCode(code: string): Promise<WebNewsPost | null> {
+  const clean = code.trim().toLowerCase();
+  if (!/^[a-z0-9-]{6,36}$/.test(clean)) return null;
+
+  const vNews = await redisGetVersion("ver:news");
+  const cacheKey = `ssr:post:short:v${vNews}:${clean}`;
+  const cached = await redisGetJson<WebNewsPost>(cacheKey);
+  if (cached) return cached;
+
+  const { rows } = await pool.query(
+    `SELECT np.post_id, np.reporter_uid, np.headline, np.sub_heading, np.body_text, np.image_url, np.district, np.mandal,
+            np.reporter_name, np.reporter_phone, u.photo_url AS reporter_photo_url, np.template, np.brand_name, np.is_public_feed,
+            np.views_count, np.created_at, np.expire_at
+     FROM news_posts np
+     LEFT JOIN users u ON u.uid = np.reporter_uid
+     WHERE (np.post_id = $1 OR np.post_id LIKE $2) AND np.expire_at > NOW()
+     ORDER BY np.created_at DESC
+     LIMIT 1`,
+    [clean, `${clean}%`]
+  );
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  const post = {
+    ...mapNewsRow(r),
+    createdAt: new Date(r.created_at as string).toISOString(),
+  } as unknown as WebNewsPost;
+  await redisSetJson(cacheKey, post, 120);
+  return post;
+}
+
 export interface ReporterVerification {
   uid: string;
   idNo: string;

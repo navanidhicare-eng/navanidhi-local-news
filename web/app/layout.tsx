@@ -4,6 +4,16 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "నవనిధి లోకల్ న్యూస్ • Navanidhi Local News",
   description: "మీ మండల వార్త — మీ చేతిలో | Hyperlocal Telugu News & Citizen Reporters",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icons/icon-192.png",
+    apple: "/icons/apple-touch-icon.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "నవనిధి",
+    statusBarStyle: "default",
+  },
 };
 
 export default function RootLayout({
@@ -14,6 +24,8 @@ export default function RootLayout({
   return (
     <html lang="te">
       <head>
+        <meta name="theme-color" content="#c62828" />
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
@@ -21,7 +33,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="antialiased min-h-screen font-sans">{children}</body>
+      <body suppressHydrationWarning className="antialiased min-h-screen font-sans">{children}</body>
     </html>
   );
 }

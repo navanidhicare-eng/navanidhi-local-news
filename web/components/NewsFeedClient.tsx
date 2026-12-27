@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import InstallAppPrompt from "./InstallAppPrompt";
 
 export interface WebNewsPost {
   postId: string;
@@ -15,6 +16,7 @@ export interface WebNewsPost {
   reporterPhone: string;
   reporterPhotoUrl?: string;
   template: string;
+  fontFamily?: string;
   brandName: string;
   isPublicFeed: boolean;
   viewsCount: number;
@@ -32,7 +34,112 @@ export interface WebAd {
   extraImages: string[];
 }
 
-function AdCard({ ad }: { ad: WebAd }) {
+function CardBodyPreview({
+  dateline,
+  bodyText,
+  onReadMore,
+}: {
+  dateline: string;
+  bodyText: string;
+  onReadMore: () => void;
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const textRef = useRef<HTMLParagraphElement | null>(null);
+  const [isTruncated, setIsTruncated] = useState(false);
+
+  useEffect(() => {
+    const checkOverflow = () => {
+      const box = containerRef.current;
+      const p = textRef.current;
+      if (!box || !p) return;
+      setIsTruncated(p.scrollHeight > box.clientHeight + 4);
+    };
+
+    checkOverflow();
+    const raf = requestAnimationFrame(checkOverflow);
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(checkOverflow)
+        : null;
+    if (ro && containerRef.current) ro.observe(containerRef.current);
+    if (ro && textRef.current) ro.observe(textRef.current);
+    document.fonts?.ready?.then(checkOverflow).catch(() => {});
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+    };
+  }, [dateline, bodyText]);
+
+  return (
+    <div className="relative flex-1 min-h-0 flex flex-col">
+      <div
+        ref={containerRef}
+        className="relative flex-1 min-h-0 overflow-hidden pt-0.5"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+        >
+          <img
+            src="/images/navanidhi_wordmark.png"
+            alt=""
+            className="w-52 sm:w-60 opacity-[0.09] select-none object-contain"
+          />
+        </div>
+        <p
+          ref={textRef}
+          className="relative z-10 text-[15px] sm:text-[16px] leading-[1.62] text-[#111827] whitespace-pre-line"
+        >
+          <strong className="font-bold">{dateline}</strong>
+          {bodyText}
+        </p>
+        {isTruncated && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 right-0 bottom-0 h-10 bg-gradient-to-t from-[#f8fafe] via-[#f8fafe]/80 to-transparent z-20"
+          />
+        )}
+      </div>
+
+      {isTruncated && (
+        <div className="shrink-0 pt-1 flex justify-end">
+          <button
+            type="button"
+            onClick={onReadMore}
+            className="px-3 py-1 rounded-full bg-[#fee2e2] hover:bg-[#fecaca] text-[#991b1b] text-[11px] font-bold border border-[#c62828]/30 transition-colors"
+          >
+            పూర్తిగా చదవండి →
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type DeckItem =
+  | { kind: "news"; key: string; post: WebNewsPost; isHighlighted?: boolean }
+  | { kind: "ad"; key: string; ad: WebAd };
+
+function FullScreenAdCard({
+  ad,
+  selectedMandal,
+  onOpenFilter,
+  pageLabel,
+  canPrev,
+  canNext,
+  onPrev,
+  onNext,
+}: {
+  ad: WebAd;
+  selectedMandal: string;
+  onOpenFilter: () => void;
+  pageLabel: string;
+  canPrev: boolean;
+  canNext: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+}) {
   const images = useMemo(
     () => [ad.imageUrl, ...(ad.extraImages || [])].filter(Boolean),
     [ad.imageUrl, ad.extraImages]
@@ -45,60 +152,109 @@ function AdCard({ ad }: { ad: WebAd }) {
     return () => clearInterval(t);
   }, [images.length]);
 
-  const content = (
-    <aside className="rounded-xl bg-[#fdf8ec] border border-[#e7e2d8] overflow-hidden shadow-xs">
-      <div className="px-3 py-1.5 flex items-center justify-between border-b border-[#e7e2d8]">
-        <span className="px-2.5 py-0.5 rounded-full bg-[#b45309] text-white text-[11px] font-bold">
-          ప్రకటన • Ad
+  return (
+    <aside className="h-full w-full flex flex-col bg-[#fdf8ec] rounded-2xl border border-[#e5d5b5] shadow-2xl overflow-hidden">
+      <div className="px-4 py-2.5 flex items-center justify-between border-b border-[#e7e2d8] bg-[#fffaf0] shrink-0">
+        <span className="px-2.5 py-0.5 rounded-full bg-[#b45309] text-white text-[11px] font-bold tracking-wide">
+          ప్రకటన • SPONSORED
         </span>
-        <span className="text-xs text-[#57534e] font-semibold truncate max-w-[200px]">
-          {ad.title || "Sponsored"}
-        </span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-xs text-[#57534e] font-semibold truncate max-w-[140px]">
+            {ad.title || "Advertisement"}
+          </span>
+          <span className="px-1.5 py-0.5 rounded bg-[#f4efe6] text-[#78716c] font-mono text-[10px] font-bold shrink-0">
+            {pageLabel}
+          </span>
+        </div>
       </div>
-      <div
-        className={`relative w-full bg-[#f4efe6] ${
-          ad.adType === "fullpage" ? "" : "aspect-[16/8]"
-        }`}
-      >
+
+      <div className="relative flex-1 min-h-0 flex items-center justify-center bg-[#f4efe6] p-3">
         {images[slide] && (
           <img
             src={images[slide]}
             alt={ad.title || "Advertisement"}
-            className={
-              ad.adType === "fullpage"
-                ? "w-full h-auto max-h-[85vh] object-contain mx-auto"
-                : "w-full h-full object-cover"
-            }
+            className="max-h-full max-w-full w-auto h-auto rounded-xl object-contain shadow-md"
           />
         )}
         {images.length > 1 && (
-          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1.5 bg-black/45 px-2 py-1 rounded-full">
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-1.5 bg-black/50 px-2.5 py-1.5 rounded-full">
             {images.map((_, idx) => (
               <button
                 key={idx}
                 type="button"
                 onClick={(e) => {
-                  e.preventDefault();
+                  e.stopPropagation();
                   setSlide(idx);
                 }}
                 aria-label={`Slide ${idx + 1}`}
                 className={`h-2 rounded-full transition-all ${
-                  idx === slide ? "w-4 bg-[#facc15]" : "w-2 bg-white/60"
+                  idx === slide ? "w-5 bg-[#facc15]" : "w-2 bg-white/60"
                 }`}
               />
             ))}
           </div>
         )}
       </div>
+
+      <div className="px-3.5 py-2.5 border-t border-[#e7e2d8] bg-[#fffaf0] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {ad.clickUrl ? (
+            <a
+              href={ad.clickUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3.5 py-1.5 rounded-full bg-[#b45309] text-white text-xs font-bold hover:opacity-95 shadow-xs shrink-0"
+            >
+              వివరాలు →
+            </a>
+          ) : (
+            <span className="text-[11px] font-semibold text-[#78716c] truncate">
+              పైకి స్వైప్ చేయండి ↑
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onOpenFilter}
+            className="px-2.5 py-1.5 rounded-full border border-[#d6d3d1] bg-white text-[#141413] text-[11px] font-bold max-w-[115px] truncate shrink-0"
+          >
+            📍 {selectedMandal === "All" ? "అన్నీ" : selectedMandal}
+          </button>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            disabled={!canPrev}
+            onClick={onPrev}
+            aria-label="Previous page"
+            className="w-7 h-7 rounded-full border border-[#d6d3d1] bg-white text-[#141413] text-xs font-bold disabled:opacity-30 flex items-center justify-center"
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            disabled={!canNext}
+            onClick={onNext}
+            aria-label="Next page"
+            className="w-7 h-7 rounded-full border border-[#d6d3d1] bg-white text-[#141413] text-xs font-bold disabled:opacity-30 flex items-center justify-center"
+          >
+            ↓
+          </button>
+        </div>
+      </div>
     </aside>
   );
+}
 
-  if (!ad.clickUrl) return content;
-  return (
-    <a href={ad.clickUrl} target="_blank" rel="noopener noreferrer" className="block">
-      {content}
-    </a>
-  );
+const FLIP_COMMIT_PX = 28;
+const FLIP_DURATION_MS = 460;
+const SNAP_DURATION_MS = 200;
+
+function easeOutCubic(t: number) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function easeInOutCubic(t: number) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 export default function NewsFeedClient({
@@ -117,6 +273,8 @@ export default function NewsFeedClient({
   highlightedPost?: WebNewsPost | null;
 }) {
   const [selectedMandal, setSelectedMandal] = useState("All");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [readMorePost, setReadMorePost] = useState<WebNewsPost | null>(null);
   const [posts, setPosts] = useState<WebNewsPost[]>(initialPosts);
   const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor);
   const [hasMore, setHasMore] = useState(initialHasMore);
@@ -125,14 +283,209 @@ export default function NewsFeedClient({
   const [loadingMore, setLoadingMore] = useState(false);
   const [sharingPostId, setSharingPostId] = useState<string | null>(null);
 
+  // Center-fold 3D book flip reader state
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [flipState, setFlipState] = useState<{
+    dir: "next" | "prev";
+    progress: number; // 0..1
+    toIndex: number;
+    fromScrollTop: number;
+  } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [stageHeight, setStageHeight] = useState(720);
+
+  // Pull-to-Refresh state (active on page 1)
+  const [pullY, setPullY] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const PULL_THRESHOLD_PX = 58;
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const activeScrollRef = useRef<HTMLDivElement | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
+  const touchLockedModeRef = useRef<"scroll" | "flip" | "pull" | null>(null);
+  const touchStartTimeRef = useRef<number>(0);
+  const pullYRef = useRef(0);
+  const wheelLockRef = useRef(false);
+  const rafRef = useRef<number | null>(null);
+  const animatingRef = useRef(false);
+  const dragProgressRef = useRef<{
+    dir: "next" | "prev";
+    progress: number;
+    fromScrollTop: number;
+  } | null>(null);
+  const fromScrollTopRef = useRef(0);
+  const viewedIdsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
-    if (highlightedPost?.postId) {
-      fetch(`/api/news/${highlightedPost.postId}/view`, { method: "POST" }).catch(() => {});
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const updateSize = () => {
+      if (stageRef.current) {
+        setStageHeight(stageRef.current.clientHeight || window.innerHeight - 56);
+      }
+    };
+    updateSize();
+    window.addEventListener("resize", updateSize);
+    return () => window.removeEventListener("resize", updateSize);
+  }, []);
+
+  const detailAd = useMemo(() => {
+    if (!highlightedPost) return null;
+    const mandalSpecific = ads.filter(
+      (a) => a.adType === "detail" && a.targetMandal === highlightedPost.mandal
+    );
+    const pool =
+      mandalSpecific.length > 0
+        ? mandalSpecific
+        : ads.filter((a) => a.adType === "detail" && a.targetMandal === "All");
+    if (pool.length === 0) return null;
+    let hash = 0;
+    for (let i = 0; i < highlightedPost.postId.length; i++) {
+      hash = (hash * 31 + highlightedPost.postId.charCodeAt(i)) >>> 0;
     }
-  }, [highlightedPost?.postId]);
+    return pool[hash % pool.length];
+  }, [ads, highlightedPost]);
+
+  const feedAds = useMemo(
+    () => ads.filter((a) => a.adType !== "detail"),
+    [ads]
+  );
+
+  const visiblePosts = useMemo(() => {
+    if (!highlightedPost || selectedMandal !== "All") return posts;
+    return posts.filter((p) => p.postId !== highlightedPost.postId);
+  }, [posts, highlightedPost, selectedMandal]);
+
+  const deckItems = useMemo<DeckItem[]>(() => {
+    const items: DeckItem[] = [];
+    if (highlightedPost && selectedMandal === "All") {
+      items.push({
+        kind: "news",
+        key: `hi-${highlightedPost.postId}`,
+        post: highlightedPost,
+        isHighlighted: true,
+      });
+      if (detailAd) {
+        items.push({
+          kind: "ad",
+          key: `detail-ad-${detailAd.adId}`,
+          ad: detailAd,
+        });
+      }
+    }
+
+    visiblePosts.forEach((post, idx) => {
+      items.push({ kind: "news", key: `news-${post.postId}`, post });
+      const matchingAds = feedAds.filter(
+        (a) => (a.showAfterNews || 4) === idx + 1
+      );
+      matchingAds.forEach((ad, adIdx) => {
+        items.push({
+          kind: "ad",
+          key: `ad-${ad.adId}-${idx}-${adIdx}`,
+          ad,
+        });
+      });
+    });
+
+    return items;
+  }, [highlightedPost, selectedMandal, detailAd, visiblePosts, feedAds]);
+
+  // Clamp index if deck shrinks
+  useEffect(() => {
+    if (deckItems.length > 0 && currentIndex >= deckItems.length) {
+      setCurrentIndex(deckItems.length - 1);
+    }
+  }, [deckItems.length, currentIndex]);
+
+  // Track view count once per active news card
+  useEffect(() => {
+    const active = deckItems[currentIndex];
+    if (active?.kind === "news" && active.post.postId) {
+      if (!viewedIdsRef.current.has(active.post.postId)) {
+        viewedIdsRef.current.add(active.post.postId);
+        fetch(`/api/news/${active.post.postId}/view`, { method: "POST" }).catch(() => {});
+      }
+    }
+  }, [currentIndex, deckItems]);
+
+  const loadMore = useCallback(async () => {
+    if (!hasMore || !nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await fetch(
+        `/api/news?mandal=${encodeURIComponent(selectedMandal)}&limit=10&cursor=${encodeURIComponent(nextCursor)}`
+      );
+      const data = await res.json();
+      setPosts((prev) => {
+        const seen = new Set(prev.map((p) => p.postId));
+        const fresh = (data.posts || []).filter((p: WebNewsPost) => !seen.has(p.postId));
+        return [...prev, ...fresh];
+      });
+      setNextCursor(data.nextCursor || null);
+      setHasMore(Boolean(data.hasMore));
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [hasMore, nextCursor, loadingMore, selectedMandal]);
+
+  // Auto-fetch more news before user reaches the end
+  useEffect(() => {
+    if (deckItems.length > 0 && currentIndex >= deckItems.length - 3 && hasMore) {
+      loadMore();
+    }
+  }, [currentIndex, deckItems.length, hasMore, loadMore]);
+
+  const refreshLatest = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    setPullY(54);
+    pullYRef.current = 54;
+    try {
+      const [nRes, aRes] = await Promise.all([
+        fetch(`/api/news?mandal=${encodeURIComponent(selectedMandal)}&limit=10`, {
+          cache: "no-store",
+        }),
+        fetch(`/api/ads?mandal=${encodeURIComponent(selectedMandal)}`, {
+          cache: "no-store",
+        }),
+      ]);
+      const nData = await nRes.json();
+      const aData = await aRes.json();
+      setPosts(nData.posts || []);
+      setNextCursor(nData.nextCursor || null);
+      setHasMore(Boolean(nData.hasMore));
+      setAds(aData.ads || []);
+      setCurrentIndex(0);
+      if (activeScrollRef.current) {
+        activeScrollRef.current.scrollTop = 0;
+      }
+    } finally {
+      window.setTimeout(() => {
+        setRefreshing(false);
+        setPullY(0);
+        pullYRef.current = 0;
+      }, 280);
+    }
+  }, [refreshing, selectedMandal]);
 
   async function changeMandal(mandal: string) {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    animatingRef.current = false;
+    dragProgressRef.current = null;
     setSelectedMandal(mandal);
+    setFilterOpen(false);
+    setCurrentIndex(0);
+    setFlipState(null);
+    setIsDragging(false);
     setLoading(true);
     try {
       const [nRes, aRes] = await Promise.all([
@@ -150,48 +503,389 @@ export default function NewsFeedClient({
     }
   }
 
-  async function loadMore() {
-    if (!hasMore || !nextCursor || loadingMore) return;
-    setLoadingMore(true);
-    try {
-      const res = await fetch(
-        `/api/news?mandal=${encodeURIComponent(selectedMandal)}&limit=10&cursor=${encodeURIComponent(nextCursor)}`
-      );
-      const data = await res.json();
-      setPosts((prev) => [...prev, ...(data.posts || [])]);
-      setNextCursor(data.nextCursor || null);
-      setHasMore(Boolean(data.hasMore));
-    } finally {
-      setLoadingMore(false);
-    }
-  }
+  const animateFlipTo = useCallback(
+    (
+      dir: "next" | "prev",
+      fromProgress: number,
+      targetProgress: 0 | 1,
+      durationMs: number,
+      toIndex: number,
+      useEaseInOut: boolean,
+      fromScrollTop: number
+    ) => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+      }
+      animatingRef.current = true;
+      setIsDragging(false);
 
-  const detailAd = useMemo(() => {
-    if (!highlightedPost) return null;
-    const mandalSpecific = ads.filter(
-      (a) => a.adType === "detail" && a.targetMandal === highlightedPost.mandal
-    );
-    const pool = mandalSpecific.length > 0
-      ? mandalSpecific
-      : ads.filter((a) => a.adType === "detail" && a.targetMandal === "All");
-    if (pool.length === 0) return null;
-    let hash = 0;
-    for (let i = 0; i < highlightedPost.postId.length; i++) {
-      hash = (hash * 31 + highlightedPost.postId.charCodeAt(i)) >>> 0;
-    }
-    return pool[hash % pool.length];
-  }, [ads, highlightedPost]);
+      const startTime = performance.now();
+      const step = (now: number) => {
+        const rawT = Math.min(1, (now - startTime) / durationMs);
+        const eased = useEaseInOut ? easeInOutCubic(rawT) : easeOutCubic(rawT);
+        const nextP = fromProgress + (targetProgress - fromProgress) * eased;
 
-  const feedAds = useMemo(
-    () => ads.filter((a) => a.adType !== "detail"),
-    [ads]
+        if (rawT >= 1) {
+          rafRef.current = null;
+          animatingRef.current = false;
+          dragProgressRef.current = null;
+          if (targetProgress === 1) {
+            setCurrentIndex(toIndex);
+            setFlipState(null);
+            requestAnimationFrame(() => {
+              if (activeScrollRef.current) {
+                activeScrollRef.current.scrollTop = 0;
+              }
+            });
+          } else {
+            setFlipState(null);
+            requestAnimationFrame(() => {
+              if (activeScrollRef.current) {
+                activeScrollRef.current.scrollTop = fromScrollTop;
+              }
+            });
+          }
+          return;
+        }
+
+        setFlipState({
+          dir,
+          progress: Math.max(0, Math.min(1, nextP)),
+          toIndex,
+          fromScrollTop,
+        });
+        rafRef.current = requestAnimationFrame(step);
+      };
+
+      rafRef.current = requestAnimationFrame(step);
+    },
+    []
   );
 
-  const visiblePosts = useMemo(() => {
-    if (!highlightedPost) return posts;
-    return posts.filter((p) => p.postId !== highlightedPost.postId);
-  }, [posts, highlightedPost]);
+  const commitFlip = useCallback(
+    (dir: "next" | "prev", startProgress = 0, fromScrollTop?: number) => {
+      if (animatingRef.current) return;
+      const toIndex =
+        dir === "next"
+          ? Math.min(deckItems.length - 1, currentIndex + 1)
+          : Math.max(0, currentIndex - 1);
+      if (toIndex === currentIndex) return;
 
+      const capturedScroll =
+        fromScrollTop ?? activeScrollRef.current?.scrollTop ?? fromScrollTopRef.current ?? 0;
+      const remaining = Math.max(0.25, 1 - startProgress);
+      const duration = Math.round(FLIP_DURATION_MS * remaining);
+      animateFlipTo(
+        dir,
+        startProgress,
+        1,
+        Math.max(220, duration),
+        toIndex,
+        startProgress === 0,
+        capturedScroll
+      );
+    },
+    [animateFlipTo, currentIndex, deckItems.length]
+  );
+
+  const snapBack = useCallback(
+    (dir: "next" | "prev", startProgress: number, fromScrollTop?: number) => {
+      const toIndex =
+        dir === "next"
+          ? Math.min(deckItems.length - 1, currentIndex + 1)
+          : Math.max(0, currentIndex - 1);
+      const capturedScroll =
+        fromScrollTop ?? activeScrollRef.current?.scrollTop ?? fromScrollTopRef.current ?? 0;
+      if (startProgress <= 0.01) {
+        dragProgressRef.current = null;
+        setIsDragging(false);
+        setFlipState(null);
+        return;
+      }
+      animateFlipTo(
+        dir,
+        startProgress,
+        0,
+        SNAP_DURATION_MS,
+        toIndex,
+        false,
+        capturedScroll
+      );
+    },
+    [animateFlipTo, currentIndex, deckItems.length]
+  );
+
+  const readMoreScrollRef = useRef<HTMLDivElement | null>(null);
+  const readMoreTouchYRef = useRef<number | null>(null);
+  const readMoreStartAtBottomRef = useRef(false);
+  const readMoreStartAtTopRef = useRef(false);
+
+  const handleReadMoreNext = useCallback(() => {
+    const nextIdx = currentIndex + 1;
+    setReadMorePost(null);
+    if (nextIdx < deckItems.length) {
+      requestAnimationFrame(() => {
+        commitFlip("next", 0);
+      });
+    }
+  }, [commitFlip, currentIndex, deckItems.length]);
+
+  const handleReadMorePrev = useCallback(() => {
+    const prevIdx = currentIndex - 1;
+    setReadMorePost(null);
+    if (prevIdx >= 0) {
+      requestAnimationFrame(() => {
+        commitFlip("prev", 0);
+      });
+    }
+  }, [commitFlip, currentIndex]);
+
+  // Native touch listener on Read More full article view:
+  // scroll freely inside the article, and at the bottom swipe up -> flips straight to NEXT news!
+  useEffect(() => {
+    if (!readMorePost) return;
+    const el = readMoreScrollRef.current;
+    if (!el) return;
+
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      readMoreTouchYRef.current = e.touches[0].clientY;
+      readMoreStartAtBottomRef.current =
+        el.scrollTop + el.clientHeight >= el.scrollHeight - 12;
+      readMoreStartAtTopRef.current = el.scrollTop <= 12;
+    };
+
+    const onMove = (e: TouchEvent) => {
+      if (readMoreTouchYRef.current === null) return;
+      const dy = e.touches[0].clientY - readMoreTouchYRef.current;
+      const atBottomNow = el.scrollTop + el.clientHeight >= el.scrollHeight - 12;
+      const atTopNow = el.scrollTop <= 12;
+
+      // Started near bottom and swiped up -> flip directly to next news!
+      if (dy < -28 && (readMoreStartAtBottomRef.current || atBottomNow)) {
+        if (e.cancelable) e.preventDefault();
+        readMoreTouchYRef.current = null;
+        if (currentIndexRef.current < deckLengthRef.current - 1) {
+          setReadMorePost(null);
+          requestAnimationFrame(() => commitFlipRef.current("next", 0));
+        }
+        return;
+      }
+
+      // Started near top and swiped down -> flip back to previous news!
+      if (dy > 32 && (readMoreStartAtTopRef.current || atTopNow)) {
+        if (e.cancelable) e.preventDefault();
+        readMoreTouchYRef.current = null;
+        if (currentIndexRef.current > 0) {
+          setReadMorePost(null);
+          requestAnimationFrame(() => commitFlipRef.current("prev", 0));
+        } else {
+          setReadMorePost(null);
+        }
+      }
+    };
+
+    const onEnd = () => {
+      readMoreTouchYRef.current = null;
+    };
+
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+    };
+  }, [readMorePost]);
+
+  // Keyboard navigation
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (filterOpen) return;
+      if (e.key === "ArrowDown" || e.key === "PageDown" || e.key === "j") {
+        e.preventDefault();
+        if (readMorePost) {
+          handleReadMoreNext();
+        } else {
+          commitFlip("next");
+        }
+      } else if (e.key === "ArrowUp" || e.key === "PageUp" || e.key === "k") {
+        e.preventDefault();
+        if (readMorePost) {
+          handleReadMorePrev();
+        } else {
+          commitFlip("prev");
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [commitFlip, filterOpen, readMorePost, handleReadMoreNext, handleReadMorePrev]);
+
+  // Keep refs synced for native non-passive touch listeners (so Android Chrome never scrolls outer page)
+  const currentIndexRef = useRef(currentIndex);
+  const deckLengthRef = useRef(deckItems.length);
+  const filterOpenRef = useRef(filterOpen);
+  const readMoreOpenRef = useRef(Boolean(readMorePost));
+  const refreshingRef = useRef(refreshing);
+  const stageHeightRef = useRef(stageHeight);
+  const commitFlipRef = useRef(commitFlip);
+  const snapBackRef = useRef(snapBack);
+  const refreshLatestRef = useRef(refreshLatest);
+
+  useEffect(() => { currentIndexRef.current = currentIndex; }, [currentIndex]);
+  useEffect(() => { deckLengthRef.current = deckItems.length; }, [deckItems.length]);
+  useEffect(() => { filterOpenRef.current = filterOpen; }, [filterOpen]);
+  useEffect(() => { readMoreOpenRef.current = Boolean(readMorePost); }, [readMorePost]);
+  useEffect(() => { refreshingRef.current = refreshing; }, [refreshing]);
+  useEffect(() => { stageHeightRef.current = stageHeight; }, [stageHeight]);
+  useEffect(() => { commitFlipRef.current = commitFlip; }, [commitFlip]);
+  useEffect(() => { snapBackRef.current = snapBack; }, [snapBack]);
+  useEffect(() => { refreshLatestRef.current = refreshLatest; }, [refreshLatest]);
+
+  // Native non-passive touch handlers (100% pure flip & pull-to-refresh — zero scroll conflict!)
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (animatingRef.current || filterOpenRef.current || readMoreOpenRef.current) return;
+      if (e.touches.length !== 1) return;
+      touchStartYRef.current = e.touches[0].clientY;
+      touchStartXRef.current = e.touches[0].clientX;
+      touchStartTimeRef.current = Date.now();
+      touchLockedModeRef.current = null;
+      dragProgressRef.current = null;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (
+        touchStartYRef.current === null ||
+        touchStartXRef.current === null ||
+        animatingRef.current ||
+        filterOpenRef.current ||
+        readMoreOpenRef.current
+      ) {
+        return;
+      }
+      const dy = e.touches[0].clientY - touchStartYRef.current;
+      const dx = e.touches[0].clientX - touchStartXRef.current;
+
+      if (touchLockedModeRef.current === null) {
+        if (Math.abs(dy) < 4 && Math.abs(dx) < 4) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.4) {
+          touchLockedModeRef.current = "scroll";
+          return;
+        }
+
+        const idx = currentIndexRef.current;
+        const len = deckLengthRef.current;
+
+        if (dy > 0 && idx === 0 && !refreshingRef.current) {
+          touchLockedModeRef.current = "pull";
+        } else if ((dy < 0 && idx < len - 1) || (dy > 0 && idx > 0)) {
+          touchLockedModeRef.current = "flip";
+        } else {
+          if (e.cancelable) e.preventDefault();
+          return;
+        }
+      }
+
+      if (touchLockedModeRef.current === "pull") {
+        if (e.cancelable) e.preventDefault();
+        const damped = Math.min(92, Math.max(0, dy * 0.55));
+        pullYRef.current = damped;
+        setPullY(damped);
+        return;
+      }
+
+      if (touchLockedModeRef.current === "flip") {
+        if (e.cancelable) e.preventDefault();
+        const idx = currentIndexRef.current;
+        const len = deckLengthRef.current;
+        const dir: "next" | "prev" = dy < 0 ? "next" : "prev";
+        if (dir === "next" && idx >= len - 1) return;
+        if (dir === "prev" && idx <= 0) return;
+
+        // Instant auto-complete on a single small swipe — never stops mid-fold!
+        if (Math.abs(dy) >= 22) {
+          touchStartYRef.current = null;
+          touchStartXRef.current = null;
+          touchLockedModeRef.current = null;
+          dragProgressRef.current = null;
+          commitFlipRef.current(dir, 0);
+          return;
+        }
+      }
+    };
+
+    const onTouchEnd = () => {
+      if (touchLockedModeRef.current === "pull") {
+        if (pullYRef.current >= PULL_THRESHOLD_PX) {
+          refreshLatestRef.current();
+        } else {
+          setPullY(0);
+          pullYRef.current = 0;
+        }
+      } else if (touchLockedModeRef.current === "flip" && dragProgressRef.current) {
+        const { dir, progress, fromScrollTop } = dragProgressRef.current;
+        const elapsed = Math.max(1, Date.now() - touchStartTimeRef.current);
+        const foldDistance = Math.max(180, stageHeightRef.current * 0.36);
+        const dragPx = progress * foldDistance;
+        const screenFraction = dragPx / Math.max(1, stageHeightRef.current);
+        const velocity = dragPx / elapsed;
+        const shouldCommit =
+          screenFraction >= 0.14 || dragPx >= FLIP_COMMIT_PX || velocity > 0.18;
+
+        if (shouldCommit) {
+          commitFlipRef.current(dir, progress, fromScrollTop);
+        } else {
+          snapBackRef.current(dir, progress, fromScrollTop);
+        }
+      }
+      touchStartYRef.current = null;
+      touchStartXRef.current = null;
+      touchLockedModeRef.current = null;
+    };
+
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    el.addEventListener("touchend", onTouchEnd, { passive: true });
+    el.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
+    };
+  }, []);
+
+  // Desktop mouse wheel support (1 wheel gesture = 1 instant flip)
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (animatingRef.current || filterOpen || readMorePost || wheelLockRef.current) return;
+    if (Math.abs(e.deltaY) < 28) return;
+
+    if (e.deltaY > 0) {
+      if (currentIndex < deckItems.length - 1) {
+        wheelLockRef.current = true;
+        commitFlip("next");
+        window.setTimeout(() => {
+          wheelLockRef.current = false;
+        }, FLIP_DURATION_MS + 100);
+      }
+    } else if (e.deltaY < 0) {
+      if (currentIndex > 0) {
+        wheelLockRef.current = true;
+        commitFlip("prev");
+        window.setTimeout(() => {
+          wheelLockRef.current = false;
+        }, FLIP_DURATION_MS + 100);
+      }
+    }
+  };
+
+  // === Paper-Cutting Poster Share Generator (preserved 1:1) ===
   async function loadCanvasImg(src: string): Promise<HTMLImageElement | null> {
     if (!src) return null;
     return new Promise((resolve) => {
@@ -229,6 +923,18 @@ export default function NewsFeedClient({
 
   async function buildSharePosterFile(post: WebNewsPost): Promise<File | null> {
     try {
+      const targetFont = (post.fontFamily || "").trim() || "Mandali";
+      const canvasFontFamily = `"${targetFont}", "Mandali", "Noto Sans Telugu", sans-serif`;
+
+      // Explicitly load the target font (and Mandali fallback) before measuring/drawing on Canvas.
+      // Mandali on Google Fonts ships weight 400 only, so we explicitly load weight 400 before canvas draw.
+      if (typeof document !== "undefined" && document.fonts?.load) {
+        await Promise.allSettled([
+          document.fonts.load(`400 40px "${targetFont}"`),
+          document.fonts.load('400 40px "Mandali"'),
+          document.fonts.load('400 30px "Mandali"'),
+        ]);
+      }
       await document.fonts.ready;
       const W = 840;
       const pad = 28;
@@ -250,9 +956,9 @@ export default function NewsFeedClient({
       const mCtx = mCanvas.getContext("2d");
       if (!mCtx) return null;
 
-      mCtx.font = '700 40px "Mandali", "Noto Sans Telugu", sans-serif';
+      mCtx.font = `700 40px ${canvasFontFamily}`;
       const headLines = wrapCanvasLines(mCtx, post.headline, boxW).slice(0, 3);
-      mCtx.font = '700 28px "Mandali", "Noto Sans Telugu", sans-serif';
+      mCtx.font = `700 28px ${canvasFontFamily}`;
       const subLines = post.subHeading
         ? wrapCanvasLines(mCtx, post.subHeading, boxW).slice(0, 2)
         : [];
@@ -264,7 +970,7 @@ export default function NewsFeedClient({
       });
       const dateline = `${post.mandal || post.district}, ${dateStr} (నవనిధి): `;
       const fullBody = `${dateline}${post.bodyText || ""}`;
-      mCtx.font = '400 30px "Mandali", "Noto Sans Telugu", sans-serif';
+      mCtx.font = `400 30px ${canvasFontFamily}`;
       const maxBodyLines = subLines.length === 0 && headLines.length <= 2 ? 5 : 4;
       const allBodyLines = wrapCanvasLines(mCtx, fullBody, boxW);
       const bodyLines = allBodyLines.slice(0, maxBodyLines);
@@ -309,7 +1015,7 @@ export default function NewsFeedClient({
         ctx.drawImage(logoImg, pad, y, lw, lh);
       }
       ctx.fillStyle = "#4b5563";
-      ctx.font = '600 21px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      ctx.font = `600 21px ${canvasFontFamily}`;
       ctx.textAlign = "right";
       ctx.fillText(`${post.mandal}, ${post.district} • ${dateStr}`, W - pad, y + 44);
       ctx.textAlign = "left";
@@ -328,7 +1034,7 @@ export default function NewsFeedClient({
 
       let by = y + boxPad;
       ctx.fillStyle = "#111827";
-      ctx.font = '800 38px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      ctx.font = `700 40px ${canvasFontFamily}`;
       ctx.textAlign = "center";
       for (const line of headLines) {
         ctx.fillText(line, W / 2, by + 34);
@@ -337,7 +1043,7 @@ export default function NewsFeedClient({
       if (subLines.length > 0) {
         by += 4;
         ctx.fillStyle = "#b91c1c";
-        ctx.font = '700 26px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+        ctx.font = `700 28px ${canvasFontFamily}`;
         for (const line of subLines) {
           ctx.fillText(line, W / 2, by + 24);
           by += 34;
@@ -367,7 +1073,7 @@ export default function NewsFeedClient({
 
       ctx.textAlign = "left";
       ctx.fillStyle = "#111827";
-      ctx.font = '500 28px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      ctx.font = `400 30px ${canvasFontFamily}`;
       for (const line of bodyLines) {
         ctx.fillText(line, pad + boxPad, by + 28);
         by += 42;
@@ -377,7 +1083,7 @@ export default function NewsFeedClient({
       ctx.fillStyle = "#d1d5db";
       ctx.fillRect(pad, y, innerW, 2);
       ctx.fillStyle = "#111827";
-      ctx.font = '700 23px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      ctx.font = `700 23px ${canvasFontFamily}`;
       ctx.fillText(`రిపోర్టర్: ${post.reporterName} News`, pad, y + 42);
 
       const blob = await new Promise<Blob | null>((resolve) =>
@@ -393,7 +1099,8 @@ export default function NewsFeedClient({
   }
 
   async function shareOnWhatsApp(post: WebNewsPost) {
-    const shareUrl = `${window.location.origin}/news/${post.postId}`;
+    const shortCode = post.postId.slice(0, 8);
+    const shareUrl = `${window.location.origin}/n/${shortCode}`;
     const text = `${post.headline}\n\nపూర్తి వార్త కోసం ఈ లింక్ క్లిక్ చేయండి:\n${shareUrl}`;
 
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
@@ -425,31 +1132,231 @@ export default function NewsFeedClient({
     );
   }
 
+  const activeItem = deckItems[currentIndex] || null;
+  const targetItem = flipState ? deckItems[flipState.toIndex] || null : null;
+  const isFlipping = Boolean(flipState && activeItem && targetItem);
+  const flipDir = flipState?.dir ?? "next";
+  const flipP = flipState?.progress ?? 0; // 0..1
+  const foldShadowStrength = Math.sin(flipP * Math.PI); // 0 -> 1 -> 0 at midpoint (90deg)
+
+  const renderNewsCard = (
+    post: WebNewsPost,
+    isActive: boolean,
+    isHighlighted?: boolean,
+    scrollOffset = 0
+  ) => {
+    const postDateStr = new Date(post.createdAt).toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+    const canPrev = currentIndex > 0;
+    const canNext = currentIndex < deckItems.length - 1;
+    const dateline = `${post.mandal || post.district}, ${postDateStr} (నవనిధి): `;
+
+    return (
+      <article className="h-full w-full flex flex-col bg-white rounded-2xl border border-[#cbd5e1] shadow-2xl overflow-hidden">
+        {/* Non-scrolling crisp paper-cut card (Read More opens full article sheet) */}
+        <div
+          ref={isActive ? activeScrollRef : undefined}
+          className="flex-1 min-h-0 overflow-hidden p-3 sm:p-4 flex flex-col gap-2"
+        >
+          {/* Newspaper Masthead matching Mobile App & Shared Poster */}
+          <div className="flex items-center justify-between gap-2 shrink-0">
+            <img
+              src="/images/navanidhi_wordmark.png"
+              alt="నవనిధి"
+              className="h-8 sm:h-9 w-auto object-contain shrink-0"
+            />
+            <div className="flex flex-col items-end gap-0.5 text-right">
+              {isHighlighted && (
+                <span className="px-2 py-0.5 rounded-full bg-[#c62828] text-white text-[9px] font-bold">
+                  షేర్ చేసిన వార్త
+                </span>
+              )}
+              <span className="text-[11px] font-semibold text-[#4b5563]">
+                {post.mandal}, {post.district} • {postDateStr}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-[2px] shrink-0">
+            <div className="h-[2px] bg-[#111827]" />
+            <div className="h-[1px] bg-black/50" />
+          </div>
+
+          {/* Ice-Blue News Content Box with Mandali Font */}
+          <div
+            className="flex-1 min-h-0 rounded-xl bg-[#f8fafe] p-3 flex flex-col gap-2 overflow-hidden"
+            style={{ fontFamily: '"Mandali", "Noto Sans Telugu", sans-serif' }}
+          >
+            <h1 className="text-center text-[18px] sm:text-[21px] font-bold leading-snug text-[#111827] line-clamp-2 shrink-0">
+              {post.headline}
+            </h1>
+            {post.subHeading && (
+              <h2 className="text-center text-[13px] sm:text-[14px] font-bold leading-snug text-[#b91c1c] line-clamp-1 shrink-0">
+                {post.subHeading}
+              </h2>
+            )}
+
+            {post.imageUrl && (
+              <div className="w-full border border-black/40 bg-white overflow-hidden rounded-sm shrink-0">
+                <img
+                  src={post.imageUrl}
+                  alt={post.headline}
+                  className="w-full h-auto max-h-[30dvh] object-contain mx-auto"
+                />
+              </div>
+            )}
+
+            {/* Dynamic News Body Preview — fills all available card height */}
+            <CardBodyPreview
+              dateline={dateline}
+              bodyText={post.bodyText || ""}
+              onReadMore={() => setReadMorePost(post)}
+            />
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] text-[#6b7280] px-1 shrink-0">
+            <div className="flex items-center gap-2">
+              <span className="font-mono">👁 {post.viewsCount}</span>
+              <span className="px-1.5 py-0.5 rounded bg-[#f1f5f9] text-[#475569] font-mono text-[10px] font-bold">
+                {currentIndex + 1}/{deckItems.length}
+              </span>
+            </div>
+            {canNext && (
+              <span className="text-[#9ca3af] font-semibold">
+                పైకి స్వైప్ చేయండి ↑
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Fixed Bottom Bar: Reporter + Mandal Filter + Paper-Cut Share + Arrows */}
+        <div className="px-3 py-2.5 border-t border-black/15 bg-white flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {post.reporterPhotoUrl ? (
+              <img
+                src={post.reporterPhotoUrl}
+                alt={post.reporterName}
+                className="w-8 h-8 rounded-full object-cover border border-[#1e293b]/25 shrink-0"
+              />
+            ) : (
+              <span className="w-8 h-8 rounded-full bg-[#1e293b] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                {(post.reporterName || "R").slice(0, 1).toUpperCase()}
+              </span>
+            )}
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-[#111827] truncate">
+                {post.reporterName} News
+              </div>
+              <button
+                type="button"
+                onClick={() => setFilterOpen(true)}
+                className="inline-flex items-center gap-1 text-[10px] font-bold text-[#c62828] hover:underline truncate max-w-[130px]"
+              >
+                <span>📍</span>
+                <span className="truncate">
+                  {selectedMandal === "All" ? "అన్ని మండలాలు ▾" : `${selectedMandal} ▾`}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={sharingPostId === post.postId}
+              onClick={() => shareOnWhatsApp(post)}
+              className="px-3 py-1.5 rounded-full bg-[#16a34a] disabled:opacity-60 text-white text-[11px] font-bold hover:opacity-95 shadow-xs"
+            >
+              {sharingPostId === post.postId ? "సిద్ధమవుతోంది..." : "Share"}
+            </button>
+            <button
+              type="button"
+              disabled={!canPrev}
+              onClick={() => commitFlip("prev")}
+              aria-label="Previous news"
+              className="w-7 h-7 rounded-full border border-[#d6d3d1] bg-[#f8fafc] text-[#141413] text-xs font-bold disabled:opacity-30 flex items-center justify-center"
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              disabled={!canNext}
+              onClick={() => commitFlip("next")}
+              aria-label="Next news"
+              className="w-7 h-7 rounded-full border border-[#d6d3d1] bg-[#f8fafc] text-[#141413] text-xs font-bold disabled:opacity-30 flex items-center justify-center"
+            >
+              ↓
+            </button>
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  const renderDeckItem = (item: DeckItem, isActive: boolean, scrollOffset = 0) => {
+    if (item.kind === "ad") {
+      return (
+        <FullScreenAdCard
+          ad={item.ad}
+          selectedMandal={selectedMandal}
+          onOpenFilter={() => setFilterOpen(true)}
+          pageLabel={`${currentIndex + 1}/${deckItems.length}`}
+          canPrev={currentIndex > 0}
+          canNext={currentIndex < deckItems.length - 1}
+          onPrev={() => commitFlip("prev")}
+          onNext={() => commitFlip("next")}
+        />
+      );
+    }
+    return renderNewsCard(item.post, isActive, item.isHighlighted, scrollOffset);
+  };
+
   const tickerItems = posts.slice(0, 10);
 
   return (
-    <div className="min-h-screen bg-[#faf8f4] text-[#141413] pb-20">
-      {/* Editorial Crimson Masthead */}
-      <header className="sticky top-0 z-30 bg-[#c62828] text-white border-b border-[#a61d1d]">
-        <div className="max-w-2xl mx-auto px-4 py-2.5 flex items-center relative overflow-hidden">
+    <div className="navanidhi-reader-lock fixed inset-0 w-full overflow-hidden bg-[#18181b] text-[#141413] flex flex-col select-none">
+      {/* Editorial Crimson Masthead with Breaking News Scrolling Ticker */}
+      <header className="relative z-40 bg-[#c62828] text-white border-b border-[#a61d1d] shrink-0">
+        <div className="max-w-lg mx-auto px-3 py-2 flex items-center relative overflow-hidden">
           <Link
             href="/"
+            onClick={() => {
+              if (selectedMandal !== "All") {
+                changeMandal("All");
+              } else {
+                setCurrentIndex(0);
+              }
+            }}
             className="relative z-10 flex items-center bg-[#c62828] pr-3 shrink-0 shadow-[6px_0_12px_-2px_#c62828]"
           >
             <img
               src="/images/navanidhi_wordmark.png"
               alt="నవనిధి"
-              className="h-9 w-auto object-contain shrink-0"
+              className="h-8 w-auto object-contain shrink-0"
             />
           </Link>
 
           <div className="ticker-wrap flex-1 min-w-0 overflow-hidden">
-            <div className="ticker-track items-center gap-6 text-xs sm:text-sm font-semibold text-[#fef3c7]">
+            <div className="ticker-track items-center gap-6 text-xs font-semibold text-[#fef3c7]">
               {tickerItems.length > 0 ? (
                 [...tickerItems, ...tickerItems].map((p, i) => (
-                  <Link
+                  <button
                     key={`${p.postId}-${i}`}
-                    href={`/news/${p.postId}`}
+                    type="button"
+                    onClick={() => {
+                      const idx = deckItems.findIndex(
+                        (d) => d.kind === "news" && d.post.postId === p.postId
+                      );
+                      if (idx >= 0) {
+                        setCurrentIndex(idx);
+                        if (activeScrollRef.current) {
+                          activeScrollRef.current.scrollTop = 0;
+                        }
+                      }
+                    }}
                     className="inline-flex items-center gap-2 whitespace-nowrap hover:text-white transition-colors"
                   >
                     <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#991b1b] text-white font-bold">
@@ -457,7 +1364,7 @@ export default function NewsFeedClient({
                     </span>
                     <span>{p.headline}</span>
                     <span className="text-[#fca5a5]">•</span>
-                  </Link>
+                  </button>
                 ))
               ) : (
                 <>
@@ -474,89 +1381,128 @@ export default function NewsFeedClient({
         </div>
       </header>
 
-      {/* Mandal Filter Chips */}
-      <div className="bg-[#faf8f4] border-b border-[#e7e2d8]">
-        <div className="max-w-2xl mx-auto px-4 py-2.5 flex gap-2 overflow-x-auto">
-          {["All", ...mandals].map((m) => {
-            const active = selectedMandal === m;
-            return (
-              <button
-                key={m}
-                type="button"
-                onClick={() => changeMandal(m)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-colors ${
-                  active
-                    ? "bg-[#fee2e2] text-[#991b1b] border-[#c62828]"
-                    : "bg-white text-[#141413] border-[#e7e2d8] hover:bg-[#f4efe6]"
-                }`}
-              >
-                {m === "All" ? "అన్నీ (All)" : m}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {/* Mobile-App Style Bottom Sheet for Mandal Filter & Legal Links */}
+      {filterOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-black/50"
+            onClick={() => setFilterOpen(false)}
+          />
+          <div className="fixed left-0 right-0 bottom-0 z-50 flex justify-center">
+            <div className="w-full max-w-lg rounded-t-3xl bg-[#faf8f4] text-[#141413] border-t border-[#e7e2d8] shadow-2xl px-5 pt-3 pb-6 flex flex-col gap-3.5">
+              <div className="w-10 h-1 rounded-full bg-[#d6d3d1] mx-auto" />
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-extrabold text-[#141413]">
+                  📍 మండలం ఎంచుకోండి
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFilterOpen(false)}
+                  className="px-2.5 py-1 rounded-full bg-[#f4efe6] text-xs font-bold text-[#c62828]"
+                >
+                  మూసివేయండి ✕
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2 max-h-[42dvh] overflow-y-auto">
+                {["All", ...mandals].map((m) => {
+                  const active = selectedMandal === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => changeMandal(m)}
+                      className={`px-3.5 py-2 rounded-full text-xs font-bold border transition-colors ${
+                        active
+                          ? "bg-[#c62828] text-white border-[#c62828]"
+                          : "bg-white text-[#141413] border-[#e7e2d8] hover:bg-[#f4efe6]"
+                      }`}
+                    >
+                      {m === "All" ? "అన్నీ (All)" : m}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="pt-2.5 border-t border-[#e7e2d8] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-bold text-[#c62828]">
+                <Link href="/privacy" className="hover:underline">
+                  Privacy Policy
+                </Link>
+                <span className="text-[#d6d3d1]">•</span>
+                <Link href="/terms" className="hover:underline">
+                  Terms &amp; Conditions
+                </Link>
+                <span className="text-[#d6d3d1]">•</span>
+                <Link href="/grievance" className="hover:underline">
+                  Grievance &amp; Contact
+                </Link>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
 
-      <main className="max-w-2xl mx-auto px-4 pt-5 flex flex-col gap-5">
-        {/* Highlighted Shared Story Card */}
-        {highlightedPost && (() => {
-          const postDateStr = new Date(highlightedPost.createdAt).toLocaleDateString("en-IN", {
+      {/* Inline Full Article View inside the SAME card stage (no popup close needed!) */}
+      {/* Full-Screen Vertical Paper-Fold Deck */}
+      <main
+        ref={stageRef}
+        onWheel={handleWheel}
+        className="paper-deck-stage relative flex-1 min-h-0 w-full max-w-lg mx-auto p-2 sm:p-3 overflow-hidden"
+      >
+        {readMorePost ? (() => {
+          const rmDateStr = new Date(readMorePost.createdAt).toLocaleDateString("en-IN", {
             day: "2-digit",
             month: "short",
             year: "numeric",
           });
+          const canPrevRm = currentIndex > 0;
+          const canNextRm = currentIndex < deckItems.length - 1;
           return (
-            <article className="rounded-xl bg-white border border-[#cbd5e1] overflow-hidden shadow-md">
-              <div className="bg-[#c62828] text-white px-4 py-1.5 flex items-center justify-between text-xs font-bold">
-                <span>షేర్ చేసిన వార్త • Shared Story</span>
-                <span className="font-mono text-[#fef3c7]">
-                  👁 {highlightedPost.viewsCount}
-                </span>
-              </div>
-
-              <div className="p-3 sm:p-4 flex flex-col gap-2.5 bg-white">
-                {/* Newspaper Masthead matching Mobile App */}
-                <div className="flex items-center justify-between gap-2">
+            <article className="h-full w-full flex flex-col bg-white rounded-2xl border border-[#cbd5e1] shadow-2xl overflow-hidden">
+              {/* Same Paper-Cut Scrollable Reading Area */}
+              <div
+                ref={readMoreScrollRef}
+                style={{ touchAction: "pan-y" }}
+                className="flex-1 min-h-0 overflow-y-auto overscroll-none no-scrollbar p-3 sm:p-4 flex flex-col gap-2.5"
+              >
+                {/* Exact Same Newspaper Masthead */}
+                <div className="flex items-center justify-between gap-2 shrink-0">
                   <img
                     src="/images/navanidhi_wordmark.png"
                     alt="నవనిధి"
-                    className="h-10 sm:h-11 w-auto object-contain shrink-0"
+                    className="h-8 sm:h-9 w-auto object-contain shrink-0"
                   />
-                  <span className="text-right text-[11px] sm:text-xs font-semibold text-[#4b5563]">
-                    {highlightedPost.mandal}, {highlightedPost.district} • {postDateStr}
+                  <span className="text-[11px] font-semibold text-[#4b5563] text-right">
+                    {readMorePost.mandal}, {readMorePost.district} • {rmDateStr}
                   </span>
                 </div>
-                <div className="flex flex-col gap-[2px]">
+
+                <div className="flex flex-col gap-[2px] shrink-0">
                   <div className="h-[2px] bg-[#111827]" />
                   <div className="h-[1px] bg-black/50" />
                 </div>
 
-                {/* Soft Ice-Blue News Content Box */}
+                {/* Exact Same Ice-Blue News Content Box with Mandali Font */}
                 <div
-                  className="rounded-lg bg-[#f8fafe] p-3 sm:p-4 flex flex-col gap-3"
+                  className="rounded-xl bg-[#f8fafe] p-3 sm:p-3.5 flex flex-col gap-2.5"
                   style={{ fontFamily: '"Mandali", "Noto Sans Telugu", sans-serif' }}
                 >
-                  <h1 className="text-center text-xl sm:text-2xl font-black leading-snug text-[#111827]">
-                    {highlightedPost.headline}
+                  <h1 className="text-center text-[18px] sm:text-[21px] font-bold leading-snug text-[#111827]">
+                    {readMorePost.headline}
                   </h1>
-                  {highlightedPost.subHeading && (
-                    <h2 className="text-center text-sm sm:text-base font-bold text-[#b91c1c]">
-                      {highlightedPost.subHeading}
+                  {readMorePost.subHeading && (
+                    <h2 className="text-center text-[13px] sm:text-[14px] font-bold text-[#b91c1c]">
+                      {readMorePost.subHeading}
                     </h2>
                   )}
-
-                  {highlightedPost.imageUrl && (
-                    <div className="w-full border border-black/50 bg-white overflow-hidden">
+                  {readMorePost.imageUrl && (
+                    <div className="w-full border border-black/40 bg-white overflow-hidden rounded-sm">
                       <img
-                        src={highlightedPost.imageUrl}
-                        alt={highlightedPost.headline}
-                        className="w-full h-auto max-h-[75vh] object-contain mx-auto"
+                        src={readMorePost.imageUrl}
+                        alt={readMorePost.headline}
+                        className="w-full h-auto max-h-[38dvh] object-contain mx-auto"
                       />
                     </div>
                   )}
-
-                  {/* Body Text with Dateline & Navanidhi Watermark */}
-                  <div className="relative py-1">
+                  <div className="relative pt-1 pb-2">
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
@@ -564,181 +1510,314 @@ export default function NewsFeedClient({
                       <img
                         src="/images/navanidhi_wordmark.png"
                         alt=""
-                        className="w-60 sm:w-64 opacity-[0.09] select-none object-contain"
+                        className="w-56 opacity-[0.09] select-none object-contain"
                       />
                     </div>
-                    <p className="relative z-10 text-[15px] sm:text-base leading-relaxed text-[#111827] whitespace-pre-line">
-                      <strong className="font-extrabold">
-                        {highlightedPost.mandal || highlightedPost.district}, {postDateStr} (నవనిధి):{" "}
+                    <p className="relative z-10 text-[15.5px] sm:text-[16.5px] leading-[1.68] text-[#111827] whitespace-pre-line">
+                      <strong className="font-bold">
+                        {readMorePost.mandal || readMorePost.district}, {rmDateStr} (నవనిధి):{" "}
                       </strong>
-                      {highlightedPost.bodyText}
+                      {readMorePost.bodyText}
                     </p>
                   </div>
                 </div>
 
-                <div className="pt-2.5 border-t border-black/25 flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2.5 text-xs">
-                    {highlightedPost.reporterPhotoUrl ? (
-                      <img
-                        src={highlightedPost.reporterPhotoUrl}
-                        alt={highlightedPost.reporterName}
-                        className="w-8 h-8 rounded-full object-cover border border-[#1e293b]/30 shrink-0"
-                      />
-                    ) : (
-                      <span className="w-8 h-8 rounded-full bg-[#1e293b] text-white font-bold flex items-center justify-center shrink-0">
-                        {(highlightedPost.reporterName || "R").slice(0, 1).toUpperCase()}
-                      </span>
-                    )}
-                    <div>
-                      <div className="font-bold text-[#111827]">
-                        రిపోర్టర్: {highlightedPost.reporterName} News
-                      </div>
-                      <div className="text-[11px] text-[#57534e]">
-                        {highlightedPost.mandal} • {highlightedPost.district}
-                      </div>
-                    </div>
+                {/* End-of-article prompt + direct Next News action */}
+                <div className="pt-1 pb-2 flex items-center justify-between gap-2 text-[11px] text-[#6b7280] shrink-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono">👁 {readMorePost.viewsCount}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-[#f1f5f9] text-[#475569] font-mono text-[10px] font-bold">
+                      {currentIndex + 1}/{deckItems.length}
+                    </span>
                   </div>
+                  {canNextRm && (
+                    <button
+                      type="button"
+                      onClick={handleReadMoreNext}
+                      className="px-3 py-1 rounded-full bg-[#fee2e2] text-[#991b1b] font-bold border border-[#c62828]/25"
+                    >
+                      తదుపరి వార్త ↑
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Exact Same Fixed Bottom Bar */}
+              <div className="px-3 py-2.5 border-t border-black/15 bg-white flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  {readMorePost.reporterPhotoUrl ? (
+                    <img
+                      src={readMorePost.reporterPhotoUrl}
+                      alt={readMorePost.reporterName}
+                      className="w-8 h-8 rounded-full object-cover border border-[#1e293b]/25 shrink-0"
+                    />
+                  ) : (
+                    <span className="w-8 h-8 rounded-full bg-[#1e293b] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                      {(readMorePost.reporterName || "R").slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-[#111827] truncate">
+                      {readMorePost.reporterName} News
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setFilterOpen(true)}
+                      className="inline-flex items-center gap-1 text-[10px] font-bold text-[#c62828] hover:underline truncate max-w-[130px]"
+                    >
+                      <span>📍</span>
+                      <span className="truncate">
+                        {selectedMandal === "All" ? "అన్ని మండలాలు ▾" : `${selectedMandal} ▾`}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    disabled={sharingPostId === highlightedPost.postId}
-                    onClick={() => shareOnWhatsApp(highlightedPost)}
-                    className="px-4 py-2 rounded-full bg-[#16a34a] disabled:opacity-60 text-white text-xs font-bold hover:opacity-95"
+                    disabled={sharingPostId === readMorePost.postId}
+                    onClick={() => shareOnWhatsApp(readMorePost)}
+                    className="px-3 py-1.5 rounded-full bg-[#16a34a] disabled:opacity-60 text-white text-[11px] font-bold hover:opacity-95 shadow-xs"
                   >
-                    {sharingPostId === highlightedPost.postId
-                      ? "సిద్ధమవుతోంది..."
-                      : "WhatsApp లో షేర్ చేయండి"}
+                    {sharingPostId === readMorePost.postId ? "సిద్ధమవుతోంది..." : "Share"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canPrevRm}
+                    onClick={handleReadMorePrev}
+                    aria-label="Previous news"
+                    className="w-7 h-7 rounded-full border border-[#d6d3d1] bg-[#f8fafc] text-[#141413] text-xs font-bold disabled:opacity-30 flex items-center justify-center"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canNextRm}
+                    onClick={handleReadMoreNext}
+                    aria-label="Next news"
+                    className="w-7 h-7 rounded-full border border-[#d6d3d1] bg-[#f8fafc] text-[#141413] text-xs font-bold disabled:opacity-30 flex items-center justify-center"
+                  >
+                    ↓
                   </button>
                 </div>
               </div>
             </article>
           );
-        })()}
-
-        {detailAd && <AdCard ad={detailAd} />}
-
-        {/* Regional News Feed */}
-        <section className="flex flex-col gap-3">
-          <div className="flex items-center justify-between border-b border-[#e7e2d8] pb-2">
-            <h2 className="font-bold text-base">తాజా ప్రాంతీయ వార్తలు</h2>
-            <span className="text-xs text-[#57534e]">
-              {selectedMandal === "All" ? "అన్నీ" : selectedMandal}
-            </span>
+        })() : (
+        <>
+        {/* Pull-to-Refresh indicator (Page 1) */}
+        {(pullY > 0 || refreshing) && (
+          <div
+            className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-40 px-3.5 py-1.5 rounded-full bg-white text-[#141413] shadow-lg border border-[#e7e2d8] flex items-center gap-2 text-xs font-bold"
+            style={{
+              opacity: refreshing ? 1 : Math.min(1, pullY / PULL_THRESHOLD_PX),
+              transform: `translate(-50%, ${Math.max(0, pullY - 36)}px)`,
+            }}
+          >
+            {refreshing ? (
+              <>
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-[#c62828]/30 border-t-[#c62828] animate-spin" />
+                <span>కొత్త వార్తలు లోడ్ అవుతున్నాయి...</span>
+              </>
+            ) : pullY >= PULL_THRESHOLD_PX ? (
+              <span className="text-[#c62828]">↻ వదిలితే కొత్త వార్తలు వస్తాయి</span>
+            ) : (
+              <span>↓ కొత్త వార్తల కోసం కిందికి లాగండి</span>
+            )}
           </div>
-
-          {loading ? (
-            <div className="py-12 text-center text-sm text-[#57534e]">లోడ్ అవుతోంది...</div>
-          ) : visiblePosts.length === 0 ? (
-            <div className="py-12 text-center text-sm text-[#57534e]">
-              ఈ మండలంలో ప్రస్తుతం వార్తలు లేవు.
-            </div>
-          ) : (
-            visiblePosts.map((post, idx) => {
-              const adAfter = feedAds.find((a) => (a.showAfterNews || 4) === idx + 1);
-              return (
-                <div key={post.postId} className="flex flex-col gap-3">
-                  <article className="rounded-xl bg-white border border-[#e7e2d8] p-3.5 flex flex-col gap-2.5 shadow-2xs">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-[#c62828]">
-                      <span>
-                        [{post.brandName || "నవనిధి లోకల్ న్యూస్"}] • {post.mandal} • {post.district}
-                      </span>
-                      <span className="font-mono text-[#57534e]">
-                        👁 {post.viewsCount}
-                      </span>
-                    </div>
-                    <Link href={`/news/${post.postId}`} className="flex gap-3 items-start group">
-                      {post.imageUrl && (
-                        <img
-                          src={post.imageUrl}
-                          alt={post.headline}
-                          className="w-28 sm:w-36 h-auto max-h-36 rounded-lg shrink-0"
-                        />
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <h3 className="font-bold text-base leading-snug text-[#141413] group-hover:text-[#c62828]">
-                          {post.headline}
-                        </h3>
-                        {post.subHeading && (
-                          <p className="text-xs font-semibold text-[#c62828] mt-1 line-clamp-1">
-                            {post.subHeading}
-                          </p>
-                        )}
-                        <p className="text-xs text-[#57534e] mt-1 line-clamp-2">
-                          {post.bodyText}
-                        </p>
-                      </div>
-                    </Link>
-                    <div className="pt-2 border-t border-[#e7e2d8] flex items-center justify-between text-xs">
-                      <span className="inline-flex items-center gap-2 text-[#57534e] min-w-0">
-                        {post.reporterPhotoUrl ? (
-                          <img
-                            src={post.reporterPhotoUrl}
-                            alt={post.reporterName}
-                            className="w-6 h-6 rounded-full object-cover border border-[#b45309]/40 shrink-0"
-                          />
-                        ) : (
-                          <span className="w-6 h-6 rounded-full bg-[#1f2937] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                            {(post.reporterName || "R").slice(0, 1).toUpperCase()}
-                          </span>
-                        )}
-                        <span className="truncate">
-                          రిపోర్టర్: <strong className="text-[#141413]">{post.reporterName}</strong>
-                        </span>
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <Link
-                          href={`/news/${post.postId}`}
-                          className="text-[#c62828] font-bold hover:underline"
-                        >
-                          పూర్తి వార్త →
-                        </Link>
-                        <button
-                          type="button"
-                          disabled={sharingPostId === post.postId}
-                          onClick={() => shareOnWhatsApp(post)}
-                          className="px-2.5 py-1 rounded-full bg-[#dcfce7] text-[#14532d] font-bold disabled:opacity-60"
-                        >
-                          {sharingPostId === post.postId ? "..." : "Share"}
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                  {adAfter && <AdCard ad={adAfter} />}
+        )}
+        {loading ? (
+          <div className="h-full w-full flex flex-col items-center justify-center text-white/80 text-sm font-semibold gap-2">
+            <div className="w-7 h-7 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+            <span>వార్తలు లోడ్ అవుతున్నాయి...</span>
+          </div>
+        ) : !activeItem ? (
+          <div className="h-full w-full flex items-center justify-center bg-white rounded-2xl p-6 text-center text-sm text-[#57534e]">
+            ఈ మండలంలో ప్రస్తుతం వార్తలు లేవు.
+          </div>
+        ) : (
+          <div className="relative h-full w-full paper-deck-stage">
+            {!isFlipping || !targetItem ? (
+              /* Rest State: Single crisp scrollable active page */
+              <div
+                key={`active-${activeItem.key}`}
+                className="paper-card-sheet absolute inset-0"
+              >
+                {renderDeckItem(activeItem, true)}
+              </div>
+            ) : flipDir === "next" ? (
+              /* NEXT (Swipe Up): Bottom half of current folds UP from center crease,
+                 then top half of next falls DOWN to complete the page turn */
+              <div className="relative h-full w-full paper-deck-stage">
+                {/* Static Top Half: Current page (gets shadowed as next top half lands) */}
+                <div className="paper-half-top" style={{ zIndex: 10 }}>
+                  <div className="paper-half-inner-top">
+                    {renderDeckItem(activeItem, false, flipState?.fromScrollTop ?? 0)}
+                  </div>
+                  {flipP > 0.5 && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-black/20 to-transparent"
+                      style={{ opacity: (flipP - 0.5) * 1.8 }}
+                    />
+                  )}
                 </div>
-              );
-            })
-          )}
 
-          {hasMore && (
-            <button
-              type="button"
-              onClick={loadMore}
-              disabled={loadingMore}
-              className="mt-2 w-full py-3 rounded-lg bg-white border border-[#e7e2d8] font-bold text-sm text-[#c62828] hover:bg-[#f4efe6] disabled:opacity-50"
-            >
-              {loadingMore ? "లోడ్ అవుతోంది..." : "మరిన్ని వార్తలు చూడండి ↓"}
-            </button>
-          )}
-        </section>
+                {/* Static Bottom Half: Next page (revealed as current bottom half lifts up) */}
+                <div className="paper-half-bottom" style={{ zIndex: 10 }}>
+                  <div className="paper-half-inner-bottom">
+                    {renderDeckItem(targetItem, false)}
+                  </div>
+                  {flipP < 0.5 && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/50 via-black/20 to-transparent"
+                      style={{ opacity: (0.5 - flipP) * 1.8 }}
+                    />
+                  )}
+                </div>
+
+                {/* First Half Flap (0 -> 0.5): Current Bottom Half folds UP around center */}
+                {flipP <= 0.5 && (
+                  <div
+                    className="paper-half-bottom"
+                    style={{
+                      zIndex: 25,
+                      transform: `rotateX(${flipP * 2 * 90}deg)`,
+                    }}
+                  >
+                    <div className="paper-half-inner-bottom">
+                      {renderDeckItem(activeItem, false, flipState?.fromScrollTop ?? 0)}
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-black/55"
+                      style={{ opacity: flipP * 2 * 0.7 }}
+                    />
+                  </div>
+                )}
+
+                {/* Second Half Flap (0.5 -> 1): Next Top Half falls DOWN around center */}
+                {flipP > 0.5 && (
+                  <div
+                    className="paper-half-top"
+                    style={{
+                      zIndex: 25,
+                      transform: `rotateX(${-(1 - (flipP - 0.5) * 2) * 90}deg)`,
+                    }}
+                  >
+                    <div className="paper-half-inner-top">
+                      {renderDeckItem(targetItem, false)}
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-black/15 to-black/50"
+                      style={{ opacity: (1 - (flipP - 0.5) * 2) * 0.65 }}
+                    />
+                  </div>
+                )}
+
+                {/* Center Fold Crease Line */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[3px] z-30 bg-gradient-to-r from-transparent via-black/55 to-transparent"
+                  style={{ opacity: Math.min(1, foldShadowStrength * 1.15) }}
+                />
+              </div>
+            ) : (
+              /* PREV (Swipe Down): Top half of current folds DOWN from center crease,
+                 then bottom half of previous falls DOWN to cover bottom */
+              <div className="relative h-full w-full paper-deck-stage">
+                {/* Static Top Half: Previous page (revealed as current top half folds down) */}
+                <div className="paper-half-top" style={{ zIndex: 10 }}>
+                  <div className="paper-half-inner-top">
+                    {renderDeckItem(targetItem, false)}
+                  </div>
+                  {flipP < 0.5 && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-black/20 to-transparent"
+                      style={{ opacity: (0.5 - flipP) * 1.8 }}
+                    />
+                  )}
+                </div>
+
+                {/* Static Bottom Half: Current page (gets covered as prev bottom half lands) */}
+                <div className="paper-half-bottom" style={{ zIndex: 10 }}>
+                  <div className="paper-half-inner-bottom">
+                    {renderDeckItem(activeItem, false, flipState?.fromScrollTop ?? 0)}
+                  </div>
+                  {flipP > 0.5 && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/20 to-transparent"
+                      style={{ opacity: (flipP - 0.5) * 1.8 }}
+                    />
+                  )}
+                </div>
+
+                {/* First Half Flap (0 -> 0.5): Current Top Half folds DOWN around center */}
+                {flipP <= 0.5 && (
+                  <div
+                    className="paper-half-top"
+                    style={{
+                      zIndex: 25,
+                      transform: `rotateX(${-flipP * 2 * 90}deg)`,
+                    }}
+                  >
+                    <div className="paper-half-inner-top">
+                      {renderDeckItem(activeItem, false, flipState?.fromScrollTop ?? 0)}
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-black/15 to-black/55"
+                      style={{ opacity: flipP * 2 * 0.7 }}
+                    />
+                  </div>
+                )}
+
+                {/* Second Half Flap (0.5 -> 1): Previous Bottom Half falls DOWN around center */}
+                {flipP > 0.5 && (
+                  <div
+                    className="paper-half-bottom"
+                    style={{
+                      zIndex: 25,
+                      transform: `rotateX(${(1 - (flipP - 0.5) * 2) * 90}deg)`,
+                    }}
+                  >
+                    <div className="paper-half-inner-bottom">
+                      {renderDeckItem(targetItem, false)}
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-black/50"
+                      style={{ opacity: (1 - (flipP - 0.5) * 2) * 0.65 }}
+                    />
+                  </div>
+                )}
+
+                {/* Center Fold Crease Line */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[3px] z-30 bg-gradient-to-r from-transparent via-black/55 to-transparent"
+                  style={{ opacity: Math.min(1, foldShadowStrength * 1.15) }}
+                />
+              </div>
+            )}
+
+            {/* Subtle loading indicator when fetching next batch */}
+            {loadingMore && (
+              <div className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 z-40 px-3 py-1 rounded-full bg-black/70 text-white text-[10px] font-bold">
+                మరిన్ని వార్తలు లోడ్ అవుతున్నాయి...
+              </div>
+            )}
+          </div>
+        )}
+        </>
+        )}
       </main>
 
-      <footer className="max-w-2xl mx-auto px-4 mt-10 pt-5 border-t border-[#e7e2d8] text-center text-xs text-[#57534e] flex flex-col gap-2">
-        <div className="font-semibold text-[#141413]">
-          © {new Date().getFullYear()} నవనిధి లోకల్ న్యూస్ (Navanidhi Local News)
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-bold text-[#c62828]">
-          <Link href="/privacy" className="hover:underline">
-            Privacy Policy
-          </Link>
-          <span className="text-[#d6d3d1]">•</span>
-          <Link href="/terms" className="hover:underline">
-            Terms &amp; Conditions
-          </Link>
-          <span className="text-[#d6d3d1]">•</span>
-          <Link href="/grievance" className="hover:underline">
-            Grievance Officer &amp; Contact
-          </Link>
-        </div>
-      </footer>
+      <InstallAppPrompt />
     </div>
   );
 }
