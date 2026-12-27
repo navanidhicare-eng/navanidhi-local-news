@@ -215,25 +215,25 @@ export default function AdminTechniciansTab({
           </h2>
           <p className="text-xs text-neutral-400">
             Promo poster click URL:{" "}
-            <code className="text-amber-300">https://news.navanidhi.org/services</code>
+            <code className="text-amber-300">https://news.navanidhi.org/technicians</code>
           </p>
         </div>
         <div className="flex gap-2">
           <a
-            href="/services"
+            href="/technicians"
             target="_blank"
             rel="noopener noreferrer"
             className="px-3 py-1.5 rounded-lg bg-[#272727] hover:bg-[#313131] border border-[#313131] text-xs font-semibold text-white"
           >
-            Open /services ↗
+            Open /technicians ↗
           </a>
           <a
-            href="/services/join"
+            href="/technicians/join"
             target="_blank"
             rel="noopener noreferrer"
             className="px-3 py-1.5 rounded-lg bg-[#272727] hover:bg-[#313131] border border-[#313131] text-xs font-semibold text-amber-300"
           >
-            Open /services/join ↗
+            Open /technicians/join ↗
           </a>
         </div>
       </div>

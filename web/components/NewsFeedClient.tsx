@@ -32,6 +32,7 @@ export interface WebAd {
   adType: string;
   showAfterNews: number;
   extraImages: string[];
+  extraLinks?: string[];
 }
 
 function CardBodyPreview({
@@ -294,15 +295,19 @@ function FullScreenAdCard({
     setDragX(0);
   };
 
+  const activeClickUrl = (
+    slide === 0 ? ad.clickUrl : ad.extraLinks?.[slide - 1] || ""
+  ).trim();
+
   const handlePosterClick = () => {
-    if (!ad.clickUrl?.trim() || didMoveRef.current) return;
-    const url = ad.clickUrl.trim();
+    if (!activeClickUrl || didMoveRef.current) return;
     if (typeof window === "undefined") return;
-    const isSameOrigin = url.startsWith("/") || url.startsWith(window.location.origin);
+    const isSameOrigin =
+      activeClickUrl.startsWith("/") || activeClickUrl.startsWith(window.location.origin);
     if (isSameOrigin) {
-      window.location.href = url;
+      window.location.href = activeClickUrl;
     } else {
-      window.open(url, "_blank", "noopener,noreferrer");
+      window.open(activeClickUrl, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -334,7 +339,7 @@ function FullScreenAdCard({
         onTouchEnd={handleSlideTouchEnd}
         onTouchCancel={handleSlideTouchEnd}
         onClick={handlePosterClick}
-        className={`relative flex-1 min-h-0 overflow-hidden ${ad.clickUrl?.trim() ? "cursor-pointer" : ""} ${theme.stageBg}`}
+        className={`relative flex-1 min-h-0 overflow-hidden ${activeClickUrl ? "cursor-pointer" : ""} ${theme.stageBg}`}
       >
         {/* Smooth horizontal sliding track following the user's finger 1:1 */}
         <div
@@ -400,10 +405,16 @@ function FullScreenAdCard({
 
       <div className={`px-3.5 py-2.5 border-t flex items-center justify-between gap-2 shrink-0 ${theme.barBg}`}>
         <div className="flex items-center gap-1.5 min-w-0">
-          {ad.clickUrl ? (
+          {activeClickUrl ? (
             <a
-              href={ad.clickUrl}
-              target="_blank"
+              href={activeClickUrl}
+              target={
+                activeClickUrl.startsWith("/") ||
+                (typeof window !== "undefined" &&
+                  activeClickUrl.startsWith(window.location.origin))
+                  ? undefined
+                  : "_blank"
+              }
               rel="noopener noreferrer"
               className={`px-3 py-1.5 rounded-full text-white text-[11px] font-bold hover:opacity-95 shadow-xs shrink-0 ${theme.ctaBg}`}
             >
@@ -418,7 +429,7 @@ function FullScreenAdCard({
               📍 {selectedMandal === "All" ? "అన్నీ" : selectedMandal}
             </button>
           )}
-          {ad.clickUrl && (
+          {activeClickUrl && (
             <button
               type="button"
               onClick={onOpenFilter}

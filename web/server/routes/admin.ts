@@ -41,6 +41,20 @@ async function cleanupExpiredNewsMedia(): Promise<number> {
   if ((closedJobs || 0) > 0) {
     await redisBumpVersion("ver:jobs");
   }
+  const { rowCount: closedBiz } = await pool.query(
+    `UPDATE business_listings SET status = 'PAUSED'
+     WHERE status = 'ACTIVE' AND expire_at IS NOT NULL AND expire_at <= NOW()`
+  );
+  if ((closedBiz || 0) > 0) {
+    await redisBumpVersion("ver:directory");
+  }
+  const { rowCount: closedRentals } = await pool.query(
+    `UPDATE rentals SET status = 'PAUSED'
+     WHERE status = 'ACTIVE' AND expire_at IS NOT NULL AND expire_at <= NOW()`
+  );
+  if ((closedRentals || 0) > 0) {
+    await redisBumpVersion("ver:rentals");
+  }
   return rows.length;
 }
 
@@ -71,7 +85,7 @@ adminRoutes.get("/admin/ads", async (c) => {
   if (!adminUid) return c.json({ error: "Admin access required" }, 403);
 
   const { rows } = await pool.query(
-    `SELECT ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at
+    `SELECT ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, extra_links, is_active, expire_at, created_at
      FROM ads ORDER BY created_at DESC`
   );
   return c.json({ ads: rows.map(mapAdRow) });
@@ -92,6 +106,7 @@ adminRoutes.post("/admin/ads", async (c) => {
   const adType = body.adType || "fullpage";
   const showAfterNews = Math.max(1, body.showAfterNews || 4);
   const extraImages = (body.extraImages || []).filter((u) => u.length > 0).slice(0, 9);
+  const extraLinks = (body.extraLinks || []).slice(0, extraImages.length).map((u) => (u || "").trim());
 
   let expireAt: Date | null = null;
   if (body.expireAt) {
@@ -113,9 +128,9 @@ adminRoutes.post("/admin/ads", async (c) => {
   }
 
   const { rows } = await pool.query(
-    `INSERT INTO ads (ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)
-     RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at`,
+    `INSERT INTO ads (ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, extra_links, is_active, expire_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10, $11)
+     RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, extra_links, is_active, expire_at, created_at`,
     [
       adId,
       body.imageUrl.trim(),
@@ -125,6 +140,7 @@ adminRoutes.post("/admin/ads", async (c) => {
       adType,
       showAfterNews,
       JSON.stringify(extraImages),
+      JSON.stringify(extraLinks),
       body.isActive ?? true,
       expireAt,
     ]
@@ -149,6 +165,7 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
     adType?: string;
     showAfterNews?: number;
     extraImages?: string[];
+    extraLinks?: string[];
     durationDays?: number | null;
     expireAt?: string | null;
   }>();
@@ -157,7 +174,7 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
   if (body.clearExpiry) {
     const res = await pool.query(
       `UPDATE ads SET expire_at = NULL, is_active = TRUE WHERE ad_id = $1
-       RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at`,
+       RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, extra_links, is_active, expire_at, created_at`,
       [adId]
     );
     rows = res.rows;
@@ -168,7 +185,7 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
        SET expire_at = GREATEST(COALESCE(expire_at, NOW()), NOW()) + ($1 || ' days')::INTERVAL,
            is_active = TRUE
        WHERE ad_id = $2
-       RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at`,
+       RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, extra_links, is_active, expire_at, created_at`,
       [days, adId]
     );
     rows = res.rows;
@@ -180,6 +197,7 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
     body.adType !== undefined ||
     body.showAfterNews !== undefined ||
     body.extraImages !== undefined ||
+    body.extraLinks !== undefined ||
     body.durationDays !== undefined ||
     body.expireAt !== undefined
   ) {
@@ -191,6 +209,7 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
       adType: body.adType,
       showAfterNews: body.showAfterNews,
       extraImages: body.extraImages,
+      extraLinks: body.extraLinks,
       isActive: body.isActive,
       durationDays: body.durationDays,
       expireAt: body.expireAt,
@@ -200,6 +219,7 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
     }
     const d = parsed.data;
     const extraImages = (d.extraImages || []).filter((u) => u.length > 0).slice(0, 9);
+    const extraLinks = (d.extraLinks || []).slice(0, extraImages.length).map((u) => (u || "").trim());
     let expireAt: Date | null | undefined = undefined;
     if (d.expireAt === null && d.durationDays === null) {
       expireAt = null;
@@ -220,9 +240,9 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
             `UPDATE ads
              SET image_url = $1, title = $2, click_url = $3, target_mandal = $4,
                  ad_type = $5, show_after_news = $6, extra_images = $7::jsonb,
-                 is_active = $8, expire_at = $9
-             WHERE ad_id = $10
-             RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at`,
+                 extra_links = $8::jsonb, is_active = $9, expire_at = $10
+             WHERE ad_id = $11
+             RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, extra_links, is_active, expire_at, created_at`,
             [
               d.imageUrl,
               d.title || "",
@@ -231,6 +251,7 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
               d.adType || "fullpage",
               Math.max(1, d.showAfterNews || 4),
               JSON.stringify(extraImages),
+              JSON.stringify(extraLinks),
               d.isActive ?? true,
               expireAt,
               adId,
@@ -240,9 +261,9 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
             `UPDATE ads
              SET image_url = $1, title = $2, click_url = $3, target_mandal = $4,
                  ad_type = $5, show_after_news = $6, extra_images = $7::jsonb,
-                 is_active = $8
-             WHERE ad_id = $9
-             RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at`,
+                 extra_links = $8::jsonb, is_active = $9
+             WHERE ad_id = $10
+             RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, extra_links, is_active, expire_at, created_at`,
             [
               d.imageUrl,
               d.title || "",
@@ -251,6 +272,7 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
               d.adType || "fullpage",
               Math.max(1, d.showAfterNews || 4),
               JSON.stringify(extraImages),
+              JSON.stringify(extraLinks),
               d.isActive ?? true,
               adId,
             ]

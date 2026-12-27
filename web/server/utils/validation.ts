@@ -152,6 +152,12 @@ export const createAdSchema = z.object({
     )
     .max(9)
     .optional(),
+  extraLinks: z
+    .array(
+      z.string().trim().max(500).refine(isSafeClickUrl, "Unsupported click URL protocol")
+    )
+    .max(9)
+    .optional(),
   isActive: z.boolean().optional(),
   durationDays: z.number().int().min(1).max(3650).nullable().optional(),
   expireAt: z.string().trim().max(40).nullable().optional(),

@@ -1,25 +1,25 @@
 import type { Metadata } from "next";
-import ServicesClient from "@/components/ServicesClient";
+import DirectoryClient from "@/components/DirectoryClient";
 import { pool } from "@/server/config/db";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "లోకల్ టెక్నీషియన్స్ & సర్వీసులు • నవనిధి లోకల్ న్యూస్",
-  description: "మీ మండలంలోని ప్లంబర్, ఎలక్ట్రీషియన్, ఏసీ, ఫ్రిడ్జ్, టీవీ మెకానిక్ మరియు ఇతర నిపుణులు.",
+  title: "లోకల్ సర్వీసులు & బిజినెస్ డైరెక్టరీ • నవనిధి లోకల్ న్యూస్",
+  description: "మీ మండలంలోని హాస్పిటల్స్, మెడికల్స్, ట్రావెల్స్, కేటరింగ్, ఫోటోగ్రఫీ మరియు ఇతర స్థానిక సర్వీసులు.",
 };
 
-export default async function ServicesPage() {
-  const [catsRes, techsRes, locRes] = await Promise.all([
+export default async function ServicesDirectoryPage() {
+  const [catsRes, listRes, locRes] = await Promise.all([
     pool.query(
       `SELECT id, name, icon, sort_order, is_active
-       FROM service_categories
+       FROM business_categories
        WHERE is_active = TRUE
        ORDER BY sort_order ASC, name ASC`
     ),
     pool.query(
-      `SELECT id, name, phone, category_name, mandal, village_area, experience, notes, status, expire_at, created_at
-       FROM technicians
+      `SELECT id, name, owner_name, phone, category_name, mandal, village_area, timings, description
+       FROM business_listings
        WHERE status = 'ACTIVE' AND (expire_at IS NULL OR expire_at > NOW())
        ORDER BY created_at DESC
        LIMIT 200`
@@ -30,26 +30,27 @@ export default async function ServicesPage() {
   const categories = catsRes.rows.map((r) => ({
     id: String(r.id),
     name: String(r.name),
-    icon: String(r.icon || "🛠️"),
+    icon: String(r.icon || "🏪"),
   }));
 
-  const technicians = techsRes.rows.map((r) => ({
+  const listings = listRes.rows.map((r) => ({
     id: String(r.id),
     name: String(r.name),
+    ownerName: String(r.owner_name || ""),
     phone: String(r.phone),
     categoryName: String(r.category_name),
     mandal: String(r.mandal || ""),
     villageArea: String(r.village_area || ""),
-    experience: String(r.experience || ""),
-    notes: String(r.notes || ""),
+    timings: String(r.timings || ""),
+    description: String(r.description || ""),
   }));
 
   const mandals = locRes.rows.map((r) => String(r.mandal));
 
   return (
-    <ServicesClient
+    <DirectoryClient
       initialCategories={categories}
-      initialTechnicians={technicians}
+      initialListings={listings}
       mandals={mandals}
     />
   );

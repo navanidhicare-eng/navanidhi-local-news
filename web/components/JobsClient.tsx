@@ -170,7 +170,7 @@ export default function JobsClient({
               return (
                 <article
                   key={job.id}
-                  className="rounded-2xl bg-white border border-[#e7e2d8] p-4 shadow-xs flex flex-col gap-3"
+                  className="rounded-2xl bg-white border border-[#e7e2d8] p-3.5 shadow-xs flex flex-col gap-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -209,18 +209,18 @@ export default function JobsClient({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="flex items-center justify-end gap-2 pt-1">
                     <a
                       href={`tel:${cleanPhone}`}
-                      className="py-2.5 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-xs font-extrabold text-center shadow-xs"
+                      className="px-3.5 py-1.5 rounded-full bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-[11px] font-bold shadow-xs"
                     >
-                      📞 Call ({cleanPhone})
+                      📞 Call Now
                     </a>
                     <a
                       href={`https://wa.me/${waPhone}?text=${waMsg}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-extrabold text-center shadow-xs"
+                      className="px-3.5 py-1.5 rounded-full bg-[#16a34a] hover:bg-[#15803d] text-white text-[11px] font-bold shadow-xs"
                     >
                       WhatsApp
                     </a>

@@ -62,6 +62,7 @@ export function mapAdRow(row: Record<string, unknown>) {
     adType: row.ad_type || "standard",
     showAfterNews: Number(row.show_after_news) || 4,
     extraImages: Array.isArray(row.extra_images) ? row.extra_images : [],
+    extraLinks: Array.isArray(row.extra_links) ? row.extra_links : [],
     isActive: row.is_active,
     expireAt: row.expire_at || null,
     createdAt: row.created_at,

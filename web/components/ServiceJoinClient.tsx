@@ -70,7 +70,7 @@ export default function ServiceJoinClient({
             />
           </Link>
           <Link
-            href="/services"
+            href="/technicians"
             className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold border border-white/25 whitespace-nowrap"
           >
             ← వెనక్కి
@@ -91,7 +91,7 @@ export default function ServiceJoinClient({
             </p>
             <div className="flex gap-2 pt-2">
               <Link
-                href="/services"
+                href="/technicians"
                 className="px-4 py-2 rounded-full bg-[#c62828] text-white text-xs font-bold"
               >
                 టెక్నీషియన్ల పేజీకి వెళ్ళండి

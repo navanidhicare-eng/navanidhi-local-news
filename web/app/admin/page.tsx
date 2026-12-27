@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminTechniciansTab from "@/components/AdminTechniciansTab";
+import AdminDirectoryTab from "@/components/AdminDirectoryTab";
 import AdminJobsTab from "@/components/AdminJobsTab";
+import AdminRentalsTab from "@/components/AdminRentalsTab";
 
-type Tab = "dashboard" | "reporters" | "ads" | "technicians" | "jobs" | "locations" | "news" | "health";
+type Tab = "dashboard" | "reporters" | "ads" | "technicians" | "services" | "jobs" | "rentals" | "locations" | "news" | "health";
 type ReporterFilter = "all" | "pending" | "approved" | "rejected";
 
 interface ReporterItem {
@@ -39,6 +41,7 @@ interface AdItem {
   adType: string;
   showAfterNews: number;
   extraImages: string[];
+  extraLinks?: string[];
   isActive: boolean;
   expireAt?: string | null;
 }
@@ -381,6 +384,7 @@ export default function AdminDashboardPage() {
   const [extraSlotCount, setExtraSlotCount] = useState(0);
   const [extraFiles, setExtraFiles] = useState<(File | null)[]>(() => Array(9).fill(null));
   const [extraUrls, setExtraUrls] = useState<string[]>(() => Array(9).fill(""));
+  const [extraLinks, setExtraLinks] = useState<string[]>(() => Array(9).fill(""));
   const [adMsg, setAdMsg] = useState("");
 
   // Location form
@@ -964,6 +968,7 @@ export default function AdminDashboardPage() {
     setExtraSlotCount(0);
     setExtraFiles(Array(9).fill(null));
     setExtraUrls(Array(9).fill(""));
+    setExtraLinks(Array(9).fill(""));
   }
 
   function startEditAd(a: AdItem) {
@@ -990,12 +995,18 @@ export default function AdminDashboardPage() {
       setAdEndDate("");
     }
     const existingExtras = (a.extraImages || []).slice(0, 9);
+    const existingLinks = (a.extraLinks || []).slice(0, 9);
     const paddedUrls = Array(9).fill("");
+    const paddedLinks = Array(9).fill("");
     existingExtras.forEach((u, idx) => {
       paddedUrls[idx] = u;
     });
+    existingLinks.forEach((l, idx) => {
+      paddedLinks[idx] = l;
+    });
     setExtraFiles(Array(9).fill(null));
     setExtraUrls(paddedUrls);
+    setExtraLinks(paddedLinks);
     setExtraSlotCount(existingExtras.length);
     setAdMsg("");
     if (typeof window !== "undefined") {
@@ -1012,11 +1023,14 @@ export default function AdminDashboardPage() {
     try {
       const imageUrl = adFile ? await uploadAdImage(adFile) : adImageUrl.trim();
       const extraImages: string[] = [];
+      const nextExtraLinks: string[] = [];
       for (let i = 0; i < extraSlotCount; i++) {
         if (extraFiles[i]) {
           extraImages.push(await uploadAdImage(extraFiles[i]!));
+          nextExtraLinks.push((extraLinks[i] || "").trim());
         } else if (extraUrls[i]?.trim()) {
           extraImages.push(extraUrls[i].trim());
+          nextExtraLinks.push((extraLinks[i] || "").trim());
         }
       }
       if (adDurationMode === "date" && !adEndDate) {
@@ -1031,6 +1045,7 @@ export default function AdminDashboardPage() {
         adType,
         showAfterNews: adAfterNews,
         extraImages,
+        extraLinks: nextExtraLinks,
         isActive: adActive,
         durationDays: adDurationMode === "days" ? adDurationDays : null,
         expireAt: adDurationMode === "date" ? adEndDate : null,
@@ -1156,7 +1171,9 @@ export default function AdminDashboardPage() {
     { id: "reporters", label: "Reporters & KYC", icon: "users", badge: pendingCount },
     { id: "ads", label: "Advertisements", icon: "megaphone" },
     { id: "technicians", label: "Technicians", icon: "users" },
+    { id: "services", label: "Local Services", icon: "mapPin" },
     { id: "jobs", label: "Local Jobs", icon: "newspaper" },
+    { id: "rentals", label: "Rentals", icon: "mapPin" },
     { id: "locations", label: "Districts & Mandals", icon: "mapPin" },
     { id: "news", label: "Active News", icon: "newspaper" },
     { id: "health", label: "System Health", icon: "shield" },
@@ -2873,12 +2890,16 @@ export default function AdminDashboardPage() {
                           onClick={() => {
                             const nf = [...extraFiles];
                             const nu = [...extraUrls];
+                            const nl = [...extraLinks];
                             nf.splice(i, 1);
                             nu.splice(i, 1);
+                            nl.splice(i, 1);
                             nf.push(null);
                             nu.push("");
+                            nl.push("");
                             setExtraFiles(nf);
                             setExtraUrls(nu);
+                            setExtraLinks(nl);
                             setExtraSlotCount((c) => Math.max(0, c - 1));
                           }}
                           className="px-2 py-1 rounded bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-[10px] font-semibold text-red-400 cursor-pointer shrink-0"
@@ -2905,6 +2926,17 @@ export default function AdminDashboardPage() {
                           setExtraUrls(next);
                         }}
                         placeholder={`Image ${i + 2} URL`}
+                        className={inputClass}
+                      />
+                      <input
+                        type="url"
+                        value={extraLinks[i] || ""}
+                        onChange={(e) => {
+                          const next = [...extraLinks];
+                          next[i] = e.target.value;
+                          setExtraLinks(next);
+                        }}
+                        placeholder={`Image ${i + 2} Click Link (optional — e.g. https://news.navanidhi.org/jobs)`}
                         className={inputClass}
                       />
                     </div>
@@ -3164,8 +3196,16 @@ export default function AdminDashboardPage() {
             <AdminTechniciansTab api={api} mandals={mandals} />
           )}
 
+          {tab === "services" && (
+            <AdminDirectoryTab api={api} mandals={mandals} />
+          )}
+
           {tab === "jobs" && (
             <AdminJobsTab api={api} mandals={mandals} />
+          )}
+
+          {tab === "rentals" && (
+            <AdminRentalsTab api={api} mandals={mandals} uploadImage={uploadAdImage} />
           )}
 
           {tab === "locations" && (

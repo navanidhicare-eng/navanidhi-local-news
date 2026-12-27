@@ -79,7 +79,7 @@ export default function ServicesClient({
             </p>
           </div>
           <Link
-            href="/services/join"
+            href="/technicians/join"
             className="w-full sm:w-auto self-start px-4 py-2 rounded-full bg-[#facc15] hover:bg-[#fde047] text-[#111827] text-xs font-extrabold shadow-sm transition-colors"
           >
             మీరు టెక్నీషియన్‌గా జాయిన్ అవ్వాలనుకుంటున్నారా? →
@@ -150,7 +150,7 @@ export default function ServicesClient({
               ప్రస్తుతం ఈ విభాగంలో టెక్నీషియన్స్ అందుబాటులో లేరు.
             </p>
             <Link
-              href="/services/join"
+              href="/technicians/join"
               className="px-4 py-2 rounded-full bg-[#c62828] text-white text-xs font-bold"
             >
               మొదటి టెక్నీషియన్‌గా జాయిన్ అవ్వండి →
@@ -167,7 +167,7 @@ export default function ServicesClient({
               return (
                 <article
                   key={tech.id}
-                  className="rounded-2xl bg-white border border-[#e7e2d8] p-4 shadow-xs flex flex-col gap-3"
+                  className="rounded-2xl bg-white border border-[#e7e2d8] p-3.5 shadow-xs flex flex-col gap-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -195,18 +195,18 @@ export default function ServicesClient({
                     {tech.notes && <div className="text-[#64748b]">{tech.notes}</div>}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="flex items-center justify-end gap-2 pt-1">
                     <a
                       href={`tel:${cleanPhone}`}
-                      className="py-2.5 rounded-xl bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-xs font-extrabold text-center shadow-xs"
+                      className="px-3.5 py-1.5 rounded-full bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-[11px] font-bold shadow-xs"
                     >
-                      📞 Call ({cleanPhone})
+                      📞 Call Now
                     </a>
                     <a
                       href={`https://wa.me/${waPhone}?text=${waMsg}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-extrabold text-center shadow-xs"
+                      className="px-3.5 py-1.5 rounded-full bg-[#16a34a] hover:bg-[#15803d] text-white text-[11px] font-bold shadow-xs"
                     >
                       WhatsApp
                     </a>
