@@ -117,6 +117,19 @@ function CardBodyPreview({
   );
 }
 
+function WhatsAppIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.79 14.01c-.24.68-1.4 1.3-1.93 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.38-.14-.2-1.18-1.57-1.18-3 0-1.42.75-2.12 1.01-2.41.27-.29.58-.36.77-.36.2 0 .39 0 .56.01.18.01.42-.07.65.49.24.58.82 2 .89 2.15.07.14.12.31.02.5-.1.2-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.13.58.17.29.74 1.22 1.59 1.98 1.09.97 2.01 1.28 2.3 1.42.29.14.46.12.63-.07.17-.2.72-.84.91-1.13.2-.29.39-.24.65-.14.27.1 1.69.8 1.98.94.29.14.48.22.55.34.07.12.07.7-.17 1.38z" />
+    </svg>
+  );
+}
+
 type DeckItem =
   | { kind: "news"; key: string; post: WebNewsPost; isHighlighted?: boolean }
   | { kind: "ad"; key: string; ad: WebAd };
@@ -125,6 +138,8 @@ function FullScreenAdCard({
   ad,
   selectedMandal,
   onOpenFilter,
+  onShare,
+  sharing,
   pageLabel,
   canPrev,
   canNext,
@@ -134,6 +149,8 @@ function FullScreenAdCard({
   ad: WebAd;
   selectedMandal: string;
   onOpenFilter: () => void;
+  onShare: (ad: WebAd, imageUrl: string) => void;
+  sharing: boolean;
   pageLabel: string;
   canPrev: boolean;
   canNext: boolean;
@@ -203,24 +220,44 @@ function FullScreenAdCard({
               href={ad.clickUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-3.5 py-1.5 rounded-full bg-[#b45309] text-white text-xs font-bold hover:opacity-95 shadow-xs shrink-0"
+              className="px-3 py-1.5 rounded-full bg-[#b45309] text-white text-[11px] font-bold hover:opacity-95 shadow-xs shrink-0"
             >
               వివరాలు →
             </a>
           ) : (
-            <span className="text-[11px] font-semibold text-[#78716c] truncate">
-              పైకి స్వైప్ చేయండి ↑
-            </span>
+            <button
+              type="button"
+              onClick={onOpenFilter}
+              className="px-2.5 py-1.5 rounded-full border border-[#d6d3d1] bg-white text-[#141413] text-[11px] font-bold max-w-[115px] truncate shrink-0"
+            >
+              📍 {selectedMandal === "All" ? "అన్నీ" : selectedMandal}
+            </button>
           )}
-          <button
-            type="button"
-            onClick={onOpenFilter}
-            className="px-2.5 py-1.5 rounded-full border border-[#d6d3d1] bg-white text-[#141413] text-[11px] font-bold max-w-[115px] truncate shrink-0"
-          >
-            📍 {selectedMandal === "All" ? "అన్నీ" : selectedMandal}
-          </button>
+          {ad.clickUrl && (
+            <button
+              type="button"
+              onClick={onOpenFilter}
+              className="px-2 py-1.5 rounded-full border border-[#d6d3d1] bg-white text-[#141413] text-[11px] font-bold max-w-[96px] truncate shrink-0"
+            >
+              📍 {selectedMandal === "All" ? "అన్నీ" : selectedMandal}
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            disabled={sharing}
+            onClick={() => onShare(ad, images[slide] || ad.imageUrl)}
+            aria-label="Share on WhatsApp"
+            title="WhatsApp లో షేర్ చేయండి"
+            className="h-8 px-2.5 rounded-full bg-[#16a34a] disabled:opacity-60 text-white text-[11px] font-bold hover:opacity-95 shadow-xs shrink-0 inline-flex items-center justify-center gap-1"
+          >
+            {sharing ? (
+              "..."
+            ) : (
+              <WhatsAppIcon className="w-4 h-4" />
+            )}
+          </button>
           <button
             type="button"
             disabled={!canPrev}
@@ -282,6 +319,7 @@ export default function NewsFeedClient({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [sharingPostId, setSharingPostId] = useState<string | null>(null);
+  const [sharingAdId, setSharingAdId] = useState<string | null>(null);
 
   // Center-fold 3D book flip reader state
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -1132,6 +1170,106 @@ export default function NewsFeedClient({
     );
   }
 
+  async function buildAdShareFile(ad: WebAd, imageUrl: string): Promise<File | null> {
+    try {
+      const adSrc = imageUrl
+        ? imageUrl.startsWith(window.location.origin) ||
+          imageUrl.startsWith("/") ||
+          imageUrl.startsWith("data:")
+          ? imageUrl
+          : `/api/media/proxy?url=${encodeURIComponent(imageUrl)}`
+        : "";
+      const [adImg, logoImg] = await Promise.all([
+        adSrc ? loadCanvasImg(adSrc) : Promise.resolve(null),
+        loadCanvasImg("/images/navanidhi_wordmark.png"),
+      ]);
+      if (!adImg || adImg.width <= 0 || adImg.height <= 0) return null;
+
+      const W = 840;
+      const pad = 20;
+      const maxImgW = W - pad * 2;
+      const scale = Math.min(maxImgW / adImg.width, 960 / adImg.height);
+      const drawW = Math.round(adImg.width * scale);
+      const drawH = Math.round(adImg.height * scale);
+      const footerH = 74;
+      const H = pad + drawH + 14 + footerH + pad;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+
+      ctx.fillStyle = "#fffaf0";
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "#e5d5b5";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
+
+      const ix = Math.round((W - drawW) / 2);
+      ctx.drawImage(adImg, ix, pad, drawW, drawH);
+
+      const fy = pad + drawH + 14;
+      ctx.fillStyle = "#e7e2d8";
+      ctx.fillRect(pad, fy, W - pad * 2, 2);
+
+      if (logoImg && logoImg.height > 0) {
+        const lh = 46;
+        const lw = Math.round((logoImg.width * lh) / logoImg.height);
+        ctx.drawImage(logoImg, pad, fy + 14, lw, lh);
+      }
+      ctx.fillStyle = "#57534e";
+      ctx.font = '700 20px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = "right";
+      ctx.fillText("news.navanidhi.org", W - pad, fy + 44);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), "image/png")
+      );
+      if (!blob) return null;
+      return new File([blob], `navanidhi_ad_${ad.adId.slice(0, 8)}.png`, {
+        type: "image/png",
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  async function shareAdOnWhatsApp(ad: WebAd, imageUrl: string) {
+    const title = ad.title?.trim() || "ప్రకటన • నవనిధి లోకల్ న్యూస్";
+    const lines = [title];
+    if (ad.clickUrl?.trim()) {
+      lines.push(`వివరాలు: ${ad.clickUrl.trim()}`);
+    }
+    lines.push(`\nమరిన్ని స్థానిక వార్తలకు:\n${window.location.origin}`);
+    const text = lines.join("\n");
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      setSharingAdId(ad.adId);
+      try {
+        const file = await buildAdShareFile(ad, imageUrl);
+        if (
+          file &&
+          typeof navigator.canShare === "function" &&
+          navigator.canShare({ files: [file] })
+        ) {
+          await navigator.share({ files: [file], text });
+          return;
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+      } finally {
+        setSharingAdId(null);
+      }
+    }
+
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(text)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  }
+
   const activeItem = deckItems[currentIndex] || null;
   const targetItem = flipState ? deckItems[flipState.toIndex] || null : null;
   const isFlipping = Boolean(flipState && activeItem && targetItem);
@@ -1268,9 +1406,15 @@ export default function NewsFeedClient({
               type="button"
               disabled={sharingPostId === post.postId}
               onClick={() => shareOnWhatsApp(post)}
-              className="px-3 py-1.5 rounded-full bg-[#16a34a] disabled:opacity-60 text-white text-[11px] font-bold hover:opacity-95 shadow-xs"
+              aria-label="Share on WhatsApp"
+              title="WhatsApp లో షేర్ చేయండి"
+              className="h-8 px-2.5 rounded-full bg-[#16a34a] disabled:opacity-60 text-white text-[11px] font-bold hover:opacity-95 shadow-xs inline-flex items-center justify-center gap-1"
             >
-              {sharingPostId === post.postId ? "సిద్ధమవుతోంది..." : "Share"}
+              {sharingPostId === post.postId ? (
+                "..."
+              ) : (
+                <WhatsAppIcon className="w-4 h-4" />
+              )}
             </button>
             <button
               type="button"
@@ -1303,6 +1447,8 @@ export default function NewsFeedClient({
           ad={item.ad}
           selectedMandal={selectedMandal}
           onOpenFilter={() => setFilterOpen(true)}
+          onShare={shareAdOnWhatsApp}
+          sharing={sharingAdId === item.ad.adId}
           pageLabel={`${currentIndex + 1}/${deckItems.length}`}
           canPrev={currentIndex > 0}
           canNext={currentIndex < deckItems.length - 1}
@@ -1577,9 +1723,15 @@ export default function NewsFeedClient({
                     type="button"
                     disabled={sharingPostId === readMorePost.postId}
                     onClick={() => shareOnWhatsApp(readMorePost)}
-                    className="px-3 py-1.5 rounded-full bg-[#16a34a] disabled:opacity-60 text-white text-[11px] font-bold hover:opacity-95 shadow-xs"
+                    aria-label="Share on WhatsApp"
+                    title="WhatsApp లో షేర్ చేయండి"
+                    className="h-8 px-2.5 rounded-full bg-[#16a34a] disabled:opacity-60 text-white text-[11px] font-bold hover:opacity-95 shadow-xs inline-flex items-center justify-center gap-1"
                   >
-                    {sharingPostId === readMorePost.postId ? "సిద్ధమవుతోంది..." : "Share"}
+                    {sharingPostId === readMorePost.postId ? (
+                      "..."
+                    ) : (
+                      <WhatsAppIcon className="w-4 h-4" />
+                    )}
                   </button>
                   <button
                     type="button"
