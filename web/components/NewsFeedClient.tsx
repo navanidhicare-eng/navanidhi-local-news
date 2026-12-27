@@ -222,6 +222,7 @@ function FullScreenAdCard({
   const slideAxisRef = useRef<"x" | "y" | null>(null);
   const dragXRef = useRef(0);
   const hasPeekedRef = useRef(false);
+  const didMoveRef = useRef(false);
   const theme = getAdTheme(ad.adType);
 
   useEffect(() => {
@@ -241,6 +242,7 @@ function FullScreenAdCard({
   }, [isActive, images.length, slide]);
 
   const handleSlideTouchStart = (e: React.TouchEvent) => {
+    didMoveRef.current = false;
     if (images.length <= 1 || e.touches.length !== 1) return;
     setPeekPct(0);
     touchXRef.current = e.touches[0].clientX;
@@ -253,6 +255,9 @@ function FullScreenAdCard({
     if (images.length <= 1 || touchXRef.current === null || touchYRef.current === null) return;
     const dx = e.touches[0].clientX - touchXRef.current;
     const dy = e.touches[0].clientY - touchYRef.current;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+      didMoveRef.current = true;
+    }
 
     if (slideAxisRef.current === null) {
       if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
@@ -289,6 +294,18 @@ function FullScreenAdCard({
     setDragX(0);
   };
 
+  const handlePosterClick = () => {
+    if (!ad.clickUrl?.trim() || didMoveRef.current) return;
+    const url = ad.clickUrl.trim();
+    if (typeof window === "undefined") return;
+    const isSameOrigin = url.startsWith("/") || url.startsWith(window.location.origin);
+    if (isSameOrigin) {
+      window.location.href = url;
+    } else {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  };
+
   return (
     <aside className={`h-full w-full flex flex-col rounded-2xl border shadow-2xl overflow-hidden ${theme.outerBg}`}>
       <div className={`px-3.5 py-2.5 flex items-center justify-between gap-2 border-b shrink-0 ${theme.barBg}`}>
@@ -316,7 +333,8 @@ function FullScreenAdCard({
         onTouchMove={handleSlideTouchMove}
         onTouchEnd={handleSlideTouchEnd}
         onTouchCancel={handleSlideTouchEnd}
-        className={`relative flex-1 min-h-0 overflow-hidden ${theme.stageBg}`}
+        onClick={handlePosterClick}
+        className={`relative flex-1 min-h-0 overflow-hidden ${ad.clickUrl?.trim() ? "cursor-pointer" : ""} ${theme.stageBg}`}
       >
         {/* Smooth horizontal sliding track following the user's finger 1:1 */}
         <div
