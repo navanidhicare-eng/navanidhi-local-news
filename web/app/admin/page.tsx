@@ -375,6 +375,7 @@ export default function AdminDashboardPage() {
   const [adDurationDays, setAdDurationDays] = useState(30);
   const [adEndDate, setAdEndDate] = useState("");
   const [adActive, setAdActive] = useState(true);
+  const [editingAdId, setEditingAdId] = useState<string | null>(null);
   const [extraSlotCount, setExtraSlotCount] = useState(0);
   const [extraFiles, setExtraFiles] = useState<(File | null)[]>(() => Array(9).fill(null));
   const [extraUrls, setExtraUrls] = useState<string[]>(() => Array(9).fill(""));
@@ -945,6 +946,61 @@ export default function AdminDashboardPage() {
     }
   }
 
+  function resetAdForm() {
+    setEditingAdId(null);
+    setAdFile(null);
+    setAdImageUrl("");
+    setAdTitle("");
+    setAdUrl("");
+    setAdMandal("All");
+    setAdType("fullpage");
+    setAdAfterNews(4);
+    setAdDurationMode("none");
+    setAdDurationDays(30);
+    setAdEndDate("");
+    setAdActive(true);
+    setExtraSlotCount(0);
+    setExtraFiles(Array(9).fill(null));
+    setExtraUrls(Array(9).fill(""));
+  }
+
+  function startEditAd(a: AdItem) {
+    setEditingAdId(a.adId);
+    setAdFile(null);
+    setAdImageUrl(a.imageUrl || "");
+    setAdTitle(a.title || "");
+    setAdUrl(a.clickUrl || "");
+    setAdMandal(a.targetMandal || "All");
+    setAdType(a.adType || "fullpage");
+    setAdAfterNews(a.showAfterNews || 4);
+    setAdActive(Boolean(a.isActive));
+    if (a.expireAt) {
+      const dt = new Date(a.expireAt);
+      if (!Number.isNaN(dt.getTime())) {
+        setAdDurationMode("date");
+        setAdEndDate(dt.toISOString().slice(0, 10));
+      } else {
+        setAdDurationMode("none");
+        setAdEndDate("");
+      }
+    } else {
+      setAdDurationMode("none");
+      setAdEndDate("");
+    }
+    const existingExtras = (a.extraImages || []).slice(0, 9);
+    const paddedUrls = Array(9).fill("");
+    existingExtras.forEach((u, idx) => {
+      paddedUrls[idx] = u;
+    });
+    setExtraFiles(Array(9).fill(null));
+    setExtraUrls(paddedUrls);
+    setExtraSlotCount(existingExtras.length);
+    setAdMsg("");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
   async function publishAd() {
     setAdMsg("");
     if (!adFile && !adImageUrl.trim()) {
@@ -965,32 +1021,33 @@ export default function AdminDashboardPage() {
         setAdMsg("Please select an end date for the advertisement.");
         return;
       }
-      await api("/admin/ads", {
-        method: "POST",
-        body: JSON.stringify({
-          imageUrl,
-          title: adTitle,
-          clickUrl: adUrl,
-          targetMandal: adMandal,
-          adType,
-          showAfterNews: adAfterNews,
-          extraImages,
-          isActive: adActive,
-          durationDays: adDurationMode === "days" ? adDurationDays : null,
-          expireAt: adDurationMode === "date" ? adEndDate : null,
-        }),
-      });
-      setAdFile(null);
-      setAdImageUrl("");
-      setAdTitle("");
-      setAdUrl("");
-      setAdDurationMode("none");
-      setAdDurationDays(30);
-      setAdEndDate("");
-      setExtraSlotCount(0);
-      setExtraFiles(Array(9).fill(null));
-      setExtraUrls(Array(9).fill(""));
-      setAdMsg("Advertisement published.");
+      const payload = {
+        imageUrl,
+        title: adTitle,
+        clickUrl: adUrl,
+        targetMandal: adMandal,
+        adType,
+        showAfterNews: adAfterNews,
+        extraImages,
+        isActive: adActive,
+        durationDays: adDurationMode === "days" ? adDurationDays : null,
+        expireAt: adDurationMode === "date" ? adEndDate : null,
+      };
+      if (editingAdId) {
+        await api(`/admin/ads/${editingAdId}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        resetAdForm();
+        setAdMsg("Advertisement updated.");
+      } else {
+        await api("/admin/ads", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        resetAdForm();
+        setAdMsg("Advertisement published.");
+      }
       await loadAll(token);
     } catch (err) {
       setAdMsg(err instanceof Error ? err.message : "Failed to publish ad.");
@@ -2670,9 +2727,23 @@ export default function AdminDashboardPage() {
           {tab === "ads" && (
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
               <div className="xl:col-span-5 rounded-2xl bg-[#181818] border border-[#272727] p-6 flex flex-col gap-4 h-fit">
-                <h2 className="text-base font-semibold text-white">
-                  Create Advertisement
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-base font-semibold text-white">
+                    {editingAdId ? "Edit Advertisement" : "Create Advertisement"}
+                  </h2>
+                  {editingAdId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetAdForm();
+                        setAdMsg("");
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-[#272727] hover:bg-[#313131] border border-[#313131] text-xs font-semibold text-neutral-300 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
                 <div>
                   <label className="text-xs font-medium text-neutral-300 block mb-2">
                     Banner Image Upload
@@ -2775,27 +2846,40 @@ export default function AdminDashboardPage() {
                   )}
                   {Array.from({ length: extraSlotCount }).map((_, i) => (
                     <div key={i} className="grid grid-cols-1 gap-2 pt-2 border-t border-[#313131]">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-medium text-neutral-300">
-                          Image #{i + 2}
-                        </span>
-                        {i === extraSlotCount - 1 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const nf = [...extraFiles];
-                              const nu = [...extraUrls];
-                              nf[i] = null;
-                              nu[i] = "";
-                              setExtraFiles(nf);
-                              setExtraUrls(nu);
-                              setExtraSlotCount((c) => Math.max(0, c - 1));
-                            }}
-                            className="text-[10px] font-semibold text-red-400 hover:underline"
-                          >
-                            Remove
-                          </button>
-                        )}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {(extraUrls[i] || extraFiles[i]) && (
+                            <img
+                              src={
+                                extraFiles[i]
+                                  ? URL.createObjectURL(extraFiles[i]!)
+                                  : extraUrls[i]
+                              }
+                              alt={`Image #${i + 2}`}
+                              className="w-10 h-10 rounded-md object-cover border border-[#3b3b3b] shrink-0"
+                            />
+                          )}
+                          <span className="text-[11px] font-medium text-neutral-300">
+                            Image #{i + 2}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nf = [...extraFiles];
+                            const nu = [...extraUrls];
+                            nf.splice(i, 1);
+                            nu.splice(i, 1);
+                            nf.push(null);
+                            nu.push("");
+                            setExtraFiles(nf);
+                            setExtraUrls(nu);
+                            setExtraSlotCount((c) => Math.max(0, c - 1));
+                          }}
+                          className="px-2 py-1 rounded bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-[10px] font-semibold text-red-400 cursor-pointer shrink-0"
+                        >
+                          Remove
+                        </button>
                       </div>
                       <input
                         type="file"
@@ -2902,7 +2986,7 @@ export default function AdminDashboardPage() {
                   onClick={publishAd}
                   className="px-3 py-2.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-sm font-semibold transition-colors duration-300 cursor-pointer"
                 >
-                  Publish Advertisement
+                  {editingAdId ? "Save Changes" : "Publish Advertisement"}
                 </button>
                 {adMsg && <p className="text-xs text-emerald-400">{adMsg}</p>}
               </div>
@@ -2932,7 +3016,11 @@ export default function AdminDashboardPage() {
                             </div>
                             <div className="text-xs text-neutral-400 flex flex-wrap items-center gap-x-1.5">
                               <span>
-                                {a.adType} • {a.targetMandal} •
+                                {a.adType} • {a.targetMandal} • #{a.showAfterNews || 4}
+                                {(a.extraImages?.length || 0) > 0
+                                  ? ` • ${1 + a.extraImages.length} imgs`
+                                  : ""}{" "}
+                                •
                               </span>
                               {(() => {
                                 const expMs = a.expireAt
@@ -2998,6 +3086,14 @@ export default function AdminDashboardPage() {
                           </div>
                         </div>
                         <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => startEditAd(a)}
+                            title="Edit advertisement"
+                            className="px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-xs font-semibold text-sky-300 transition-colors duration-300 cursor-pointer"
+                          >
+                            Edit
+                          </button>
                           <button
                             type="button"
                             onClick={async () => {

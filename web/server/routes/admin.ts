@@ -128,6 +128,15 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
     isActive?: boolean;
     extendDays?: number;
     clearExpiry?: boolean;
+    imageUrl?: string;
+    title?: string;
+    clickUrl?: string;
+    targetMandal?: string;
+    adType?: string;
+    showAfterNews?: number;
+    extraImages?: string[];
+    durationDays?: number | null;
+    expireAt?: string | null;
   }>();
 
   let rows;
@@ -148,6 +157,90 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
        RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at`,
       [days, adId]
     );
+    rows = res.rows;
+  } else if (
+    body.imageUrl !== undefined ||
+    body.title !== undefined ||
+    body.clickUrl !== undefined ||
+    body.targetMandal !== undefined ||
+    body.adType !== undefined ||
+    body.showAfterNews !== undefined ||
+    body.extraImages !== undefined ||
+    body.durationDays !== undefined ||
+    body.expireAt !== undefined
+  ) {
+    const parsed = createAdSchema.safeParse({
+      imageUrl: body.imageUrl,
+      title: body.title,
+      clickUrl: body.clickUrl,
+      targetMandal: body.targetMandal,
+      adType: body.adType,
+      showAfterNews: body.showAfterNews,
+      extraImages: body.extraImages,
+      isActive: body.isActive,
+      durationDays: body.durationDays,
+      expireAt: body.expireAt,
+    });
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message || "Invalid ad input" }, 400);
+    }
+    const d = parsed.data;
+    const extraImages = (d.extraImages || []).filter((u) => u.length > 0).slice(0, 9);
+    let expireAt: Date | null | undefined = undefined;
+    if (d.expireAt === null && d.durationDays === null) {
+      expireAt = null;
+    } else if (d.expireAt) {
+      const rawDate = d.expireAt.length === 10 ? `${d.expireAt}T23:59:59+05:30` : d.expireAt;
+      const dt = new Date(rawDate);
+      if (Number.isNaN(dt.getTime())) {
+        return c.json({ error: "Invalid expireAt date" }, 400);
+      }
+      expireAt = dt;
+    } else if (d.durationDays && d.durationDays > 0) {
+      expireAt = new Date(Date.now() + d.durationDays * 86400000);
+    }
+
+    const res =
+      expireAt !== undefined
+        ? await pool.query(
+            `UPDATE ads
+             SET image_url = $1, title = $2, click_url = $3, target_mandal = $4,
+                 ad_type = $5, show_after_news = $6, extra_images = $7::jsonb,
+                 is_active = $8, expire_at = $9
+             WHERE ad_id = $10
+             RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at`,
+            [
+              d.imageUrl,
+              d.title || "",
+              d.clickUrl || "",
+              d.targetMandal || "All",
+              d.adType || "fullpage",
+              Math.max(1, d.showAfterNews || 4),
+              JSON.stringify(extraImages),
+              d.isActive ?? true,
+              expireAt,
+              adId,
+            ]
+          )
+        : await pool.query(
+            `UPDATE ads
+             SET image_url = $1, title = $2, click_url = $3, target_mandal = $4,
+                 ad_type = $5, show_after_news = $6, extra_images = $7::jsonb,
+                 is_active = $8
+             WHERE ad_id = $9
+             RETURNING ad_id, image_url, title, click_url, target_mandal, ad_type, show_after_news, extra_images, is_active, expire_at, created_at`,
+            [
+              d.imageUrl,
+              d.title || "",
+              d.clickUrl || "",
+              d.targetMandal || "All",
+              d.adType || "fullpage",
+              Math.max(1, d.showAfterNews || 4),
+              JSON.stringify(extraImages),
+              d.isActive ?? true,
+              adId,
+            ]
+          );
     rows = res.rows;
   } else {
     const res = await pool.query(
