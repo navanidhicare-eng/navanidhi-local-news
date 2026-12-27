@@ -134,7 +134,16 @@ export const createAdSchema = z.object({
     .optional(),
   targetMandal: z.string().trim().max(80).optional(),
   adType: z
-    .enum(["fullpage", "birthday", "anniversary", "condolence", "standard", "slider", "detail"])
+    .enum([
+      "fullpage",
+      "birthday",
+      "anniversary",
+      "condolence",
+      "special",
+      "standard",
+      "slider",
+      "detail",
+    ])
     .optional(),
   showAfterNews: z.number().int().min(1).max(50).optional(),
   extraImages: z

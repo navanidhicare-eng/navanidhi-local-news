@@ -2810,6 +2810,7 @@ export default function AdminDashboardPage() {
                     <option value="birthday">Birthday Wish (పుట్టినరోజు శుభాకాంక్షలు)</option>
                     <option value="anniversary">Anniversary Wish (పెళ్లి రోజు శుభాకాంక్షలు)</option>
                     <option value="condolence">Vardhanthi / Condolence (వర్ధంతి / సంతాపం)</option>
+                    <option value="special">Special / Clean Image (లేబుల్ లేదు)</option>
                   </select>
                 </div>
                 <div>
