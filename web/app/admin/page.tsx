@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import AdminTechniciansTab from "@/components/AdminTechniciansTab";
 
-type Tab = "dashboard" | "reporters" | "ads" | "locations" | "news" | "health";
+type Tab = "dashboard" | "reporters" | "ads" | "technicians" | "locations" | "news" | "health";
 type ReporterFilter = "all" | "pending" | "approved" | "rejected";
 
 interface ReporterItem {
@@ -1153,6 +1154,7 @@ export default function AdminDashboardPage() {
     { id: "dashboard", label: "Overview", icon: "grid" },
     { id: "reporters", label: "Reporters & KYC", icon: "users", badge: pendingCount },
     { id: "ads", label: "Advertisements", icon: "megaphone" },
+    { id: "technicians", label: "Technicians", icon: "users" },
     { id: "locations", label: "Districts & Mandals", icon: "mapPin" },
     { id: "news", label: "Active News", icon: "newspaper" },
     { id: "health", label: "System Health", icon: "shield" },
@@ -3154,6 +3156,10 @@ export default function AdminDashboardPage() {
                 )}
               </div>
             </div>
+          )}
+
+          {tab === "technicians" && (
+            <AdminTechniciansTab api={api} mandals={mandals} />
           )}
 
           {tab === "locations" && (

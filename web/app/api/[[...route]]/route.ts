@@ -6,6 +6,7 @@ import { authRoutes } from "@/server/routes/auth";
 import { mediaRoutes } from "@/server/routes/media";
 import { newsRoutes } from "@/server/routes/news";
 import { paymentRoutes } from "@/server/routes/payments";
+import { servicesRoutes } from "@/server/routes/services";
 import { getR2Config } from "@/server/services/r2";
 import { getRedisConfig } from "@/server/services/redis";
 
@@ -34,6 +35,7 @@ app.get("/health", (c) =>
 app.route("/", authRoutes);
 app.route("/", mediaRoutes);
 app.route("/", newsRoutes);
+app.route("/", servicesRoutes);
 app.route("/", paymentRoutes);
 app.route("/", adminRoutes);
 

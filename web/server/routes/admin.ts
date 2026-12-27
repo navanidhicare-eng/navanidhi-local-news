@@ -27,6 +27,13 @@ async function cleanupExpiredNewsMedia(): Promise<number> {
   if ((closedAds || 0) > 0) {
     await redisBumpVersion("ver:ads");
   }
+  const { rowCount: closedTechs } = await pool.query(
+    `UPDATE technicians SET status = 'PAUSED'
+     WHERE status = 'ACTIVE' AND expire_at IS NOT NULL AND expire_at <= NOW()`
+  );
+  if ((closedTechs || 0) > 0) {
+    await redisBumpVersion("ver:services");
+  }
   return rows.length;
 }
 
