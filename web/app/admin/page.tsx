@@ -2720,7 +2720,19 @@ export default function AdminDashboardPage() {
                   </select>
                   <select
                     value={adType}
-                    onChange={(e) => setAdType(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setAdType(next);
+                      if (
+                        next === "birthday" ||
+                        next === "anniversary" ||
+                        next === "condolence"
+                      ) {
+                        setAdDurationMode("days");
+                        setAdDurationDays(1);
+                        setAdEndDate("");
+                      }
+                    }}
                     className={inputClass}
                   >
                     <option value="fullpage">Full Page Ad (ప్రకటన)</option>
@@ -2793,7 +2805,7 @@ export default function AdminDashboardPage() {
                           next[i] = e.target.files?.[0] || null;
                           setExtraFiles(next);
                         }}
-                        className="text-xs text-neutral-300"
+                        className="w-full text-xs text-neutral-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border file:border-[#3b3b3b] file:bg-[#2a2a2a] file:text-xs file:font-semibold file:text-white hover:file:bg-[#333333] cursor-pointer"
                       />
                       <input
                         type="url"

@@ -89,6 +89,13 @@ adminRoutes.post("/admin/ads", async (c) => {
     expireAt = d;
   } else if (body.durationDays && body.durationDays > 0) {
     expireAt = new Date(Date.now() + body.durationDays * 86400000);
+  } else if (
+    adType === "birthday" ||
+    adType === "anniversary" ||
+    adType === "condolence"
+  ) {
+    // Auto-expire Birthday, Anniversary, and Vardhanthi/Condolence wishes after 1 day
+    expireAt = new Date(Date.now() + 86400000);
   }
 
   const { rows } = await pool.query(

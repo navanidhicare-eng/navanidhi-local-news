@@ -268,15 +268,25 @@ function FullScreenAdCard({
       <div
         onTouchStart={handleSlideTouchStart}
         onTouchEnd={handleSlideTouchEnd}
-        className={`relative flex-1 min-h-0 flex items-center justify-center p-2.5 overflow-hidden ${theme.stageBg}`}
+        className={`relative flex-1 min-h-0 flex items-center justify-center p-0 overflow-hidden ${theme.stageBg}`}
       >
         {images[slide] && (
-          <img
-            key={`${ad.adId}-${slide}`}
-            src={images[slide]}
-            alt={ad.title || theme.label}
-            className="max-h-full max-w-full w-auto h-auto rounded-xl object-contain shadow-md"
-          />
+          <>
+            {/* Soft blurred backdrop fills edge-to-edge so there are no empty gaps */}
+            <img
+              aria-hidden="true"
+              src={images[slide]}
+              alt=""
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-45 select-none"
+            />
+            {/* Foreground ad image shows 100% uncropped text & logo */}
+            <img
+              key={`${ad.adId}-${slide}`}
+              src={images[slide]}
+              alt={ad.title || theme.label}
+              className="relative z-10 max-h-full max-w-full w-auto h-auto object-contain"
+            />
+          </>
         )}
 
         {images.length > 1 && (
@@ -285,7 +295,7 @@ function FullScreenAdCard({
               type="button"
               onClick={goPrevSlide}
               aria-label="Previous slide"
-              className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white text-lg font-bold flex items-center justify-center"
+              className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white text-lg font-bold flex items-center justify-center"
             >
               ‹
             </button>
@@ -293,11 +303,11 @@ function FullScreenAdCard({
               type="button"
               onClick={goNextSlide}
               aria-label="Next slide"
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white text-lg font-bold flex items-center justify-center"
+              className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white text-lg font-bold flex items-center justify-center"
             >
               ›
             </button>
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5 bg-black/45 px-2.5 py-1.5 rounded-full max-w-[90%] overflow-hidden">
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex gap-1.5 bg-black/45 px-2.5 py-1.5 rounded-full max-w-[90%] overflow-hidden">
               {images.map((_, idx) => (
                 <button
                   key={idx}
