@@ -3393,9 +3393,17 @@ export default function AdminDashboardPage() {
                     Expired posts & media are auto-deleted daily at 7:30 AM IST
                   </p>
                 </div>
-                <span className="text-xs font-mono text-neutral-400">
-                  {newsList.length} posts
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-mono text-neutral-400">
+                    {newsList.length} posts
+                  </span>
+                  <a
+                    href="/admin/post-news"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-semibold text-white transition-colors duration-300"
+                  >
+                    <span>+ Post Bureau News</span>
+                  </a>
+                </div>
               </div>
               {newsList.length === 0 ? (
                 <p className="text-sm text-neutral-400">No active news posts.</p>
