@@ -979,7 +979,7 @@ export default function AdminDashboardPage() {
     setAdUrl(a.clickUrl || "");
     setAdMandal(a.targetMandal || "All");
     setAdType(a.adType || "fullpage");
-    setAdAfterNews(a.showAfterNews || 4);
+    setAdAfterNews(a.showAfterNews ?? 4);
     setAdActive(Boolean(a.isActive));
     if (a.expireAt) {
       const dt = new Date(a.expireAt);
@@ -2840,11 +2840,15 @@ export default function AdminDashboardPage() {
                   </label>
                   <input
                     type="number"
-                    min={1}
+                    min={0}
+                    max={50}
                     value={adAfterNews}
-                    onChange={(e) => setAdAfterNews(Number(e.target.value))}
+                    onChange={(e) => setAdAfterNews(Math.max(0, Number(e.target.value)))}
                     className={inputClass}
                   />
+                  <p className="text-[11px] text-neutral-400 mt-1">
+                    0 = First page (before news) • 1 = After 1st news
+                  </p>
                 </div>
                 <div className="p-3 rounded-xl bg-[#1F1F1F] border border-[#313131] flex flex-col gap-3">
                   <div className="flex items-center justify-between gap-2">
@@ -3053,7 +3057,7 @@ export default function AdminDashboardPage() {
                             </div>
                             <div className="text-xs text-neutral-400 flex flex-wrap items-center gap-x-1.5">
                               <span>
-                                {a.adType} • {a.targetMandal} • #{a.showAfterNews || 4}
+                                {a.adType} • {a.targetMandal} • #{a.showAfterNews ?? 4}
                                 {(a.extraImages?.length || 0) > 0
                                   ? ` • ${1 + a.extraImages.length} imgs`
                                   : ""}{" "}

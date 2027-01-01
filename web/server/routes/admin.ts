@@ -104,7 +104,7 @@ adminRoutes.post("/admin/ads", async (c) => {
 
   const adId = randomUUID();
   const adType = body.adType || "fullpage";
-  const showAfterNews = Math.max(1, body.showAfterNews || 4);
+  const showAfterNews = Math.max(0, body.showAfterNews ?? 4);
   const extraImages = (body.extraImages || []).filter((u) => u.length > 0).slice(0, 9);
   const extraLinks = (body.extraLinks || []).slice(0, extraImages.length).map((u) => (u || "").trim());
 
@@ -249,7 +249,7 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
               d.clickUrl || "",
               d.targetMandal || "All",
               d.adType || "fullpage",
-              Math.max(1, d.showAfterNews || 4),
+              Math.max(0, d.showAfterNews ?? 4),
               JSON.stringify(extraImages),
               JSON.stringify(extraLinks),
               d.isActive ?? true,
@@ -270,7 +270,7 @@ adminRoutes.patch("/admin/ads/:adId", async (c) => {
               d.clickUrl || "",
               d.targetMandal || "All",
               d.adType || "fullpage",
-              Math.max(1, d.showAfterNews || 4),
+              Math.max(0, d.showAfterNews ?? 4),
               JSON.stringify(extraImages),
               JSON.stringify(extraLinks),
               d.isActive ?? true,

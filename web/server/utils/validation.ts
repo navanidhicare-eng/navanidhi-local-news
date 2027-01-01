@@ -145,7 +145,7 @@ export const createAdSchema = z.object({
       "detail",
     ])
     .optional(),
-  showAfterNews: z.number().int().min(1).max(50).optional(),
+  showAfterNews: z.number().int().min(0).max(50).optional(),
   extraImages: z
     .array(
       z.string().trim().max(600).refine(isSafeHttpImageUrl, "Invalid extra image URL")

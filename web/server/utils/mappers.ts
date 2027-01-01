@@ -60,7 +60,10 @@ export function mapAdRow(row: Record<string, unknown>) {
     clickUrl: row.click_url,
     targetMandal: row.target_mandal,
     adType: row.ad_type || "standard",
-    showAfterNews: Number(row.show_after_news) || 4,
+    showAfterNews:
+      row.show_after_news === null || row.show_after_news === undefined
+        ? 4
+        : Math.max(0, Number(row.show_after_news)),
     extraImages: Array.isArray(row.extra_images) ? row.extra_images : [],
     extraLinks: Array.isArray(row.extra_links) ? row.extra_links : [],
     isActive: row.is_active,

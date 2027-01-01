@@ -609,10 +609,19 @@ export default function NewsFeedClient({
       }
     }
 
+    const firstPageAds = feedAds.filter((a) => (a.showAfterNews ?? 4) === 0);
+    firstPageAds.forEach((ad, adIdx) => {
+      items.push({
+        kind: "ad",
+        key: `ad-first-${ad.adId}-${adIdx}`,
+        ad,
+      });
+    });
+
     visiblePosts.forEach((post, idx) => {
       items.push({ kind: "news", key: `news-${post.postId}`, post });
       const matchingAds = feedAds.filter(
-        (a) => (a.showAfterNews || 4) === idx + 1
+        (a) => (a.showAfterNews ?? 4) === idx + 1
       );
       matchingAds.forEach((ad, adIdx) => {
         items.push({
