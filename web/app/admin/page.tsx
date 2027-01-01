@@ -2832,6 +2832,8 @@ export default function AdminDashboardPage() {
                     <option value="anniversary">Anniversary Wish (పెళ్లి రోజు శుభాకాంక్షలు)</option>
                     <option value="condolence">Vardhanthi / Condolence (వర్ధంతి / సంతాపం)</option>
                     <option value="special">Special / Clean Image (లేబుల్ లేదు)</option>
+                    <option value="popup_daily">Popup Banner (రోజుకి ఒకసారి)</option>
+                    <option value="popup_always">Popup Banner (ప్రతిసారీ)</option>
                   </select>
                 </div>
                 <div>

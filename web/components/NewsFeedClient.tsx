@@ -582,9 +582,39 @@ export default function NewsFeedClient({
   }, [ads, highlightedPost]);
 
   const feedAds = useMemo(
-    () => ads.filter((a) => a.adType !== "detail"),
+    () =>
+      ads.filter(
+        (a) =>
+          a.adType !== "detail" &&
+          a.adType !== "popup_daily" &&
+          a.adType !== "popup_always"
+      ),
     [ads]
   );
+
+  const [activePopupAd, setActivePopupAd] = useState<WebAd | null>(null);
+  const popupCheckedRef = useRef<string>("");
+
+  useEffect(() => {
+    const popupAd = ads.find(
+      (a) => a.adType === "popup_daily" || a.adType === "popup_always"
+    );
+    if (!popupAd || !popupAd.imageUrl) return;
+    if (popupCheckedRef.current === popupAd.adId) return;
+    popupCheckedRef.current = popupAd.adId;
+
+    if (popupAd.adType === "popup_daily") {
+      try {
+        const today = new Date().toLocaleDateString("en-CA");
+        const key = `navanidhi_popup_seen_${popupAd.adId}`;
+        if (window.localStorage.getItem(key) === today) return;
+        window.localStorage.setItem(key, today);
+      } catch {
+        // Ignore storage restrictions and still show the popup once per load
+      }
+    }
+    setActivePopupAd(popupAd);
+  }, [ads]);
 
   const visiblePosts = useMemo(() => {
     if (!highlightedPost || selectedMandal !== "All") return posts;
@@ -2171,6 +2201,57 @@ export default function NewsFeedClient({
       </main>
 
       <InstallAppPrompt />
+
+      {activePopupAd && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setActivePopupAd(null)}
+        >
+          <div
+            className="relative max-w-md w-full flex flex-col items-center gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setActivePopupAd(null)}
+              aria-label="Close popup"
+              className="absolute -top-3 -right-2 z-10 w-10 h-10 rounded-full bg-white text-[#111827] shadow-xl border border-neutral-200 flex items-center justify-center text-lg font-extrabold hover:bg-neutral-100 cursor-pointer"
+            >
+              ✕
+            </button>
+
+            {activePopupAd.clickUrl ? (
+              <a
+                href={activePopupAd.clickUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setActivePopupAd(null)}
+                className="block w-full flex justify-center"
+              >
+                <img
+                  src={activePopupAd.imageUrl}
+                  alt={activePopupAd.title || "Special Banner"}
+                  className="max-h-[80dvh] w-auto max-w-full rounded-2xl object-contain shadow-2xl border border-white/15"
+                />
+              </a>
+            ) : (
+              <img
+                src={activePopupAd.imageUrl}
+                alt={activePopupAd.title || "Special Banner"}
+                className="max-h-[80dvh] w-auto max-w-full rounded-2xl object-contain shadow-2xl border border-white/15"
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={() => setActivePopupAd(null)}
+              className="px-6 py-2 rounded-full bg-white/95 text-[#111827] text-xs font-bold shadow-lg hover:bg-white cursor-pointer"
+            >
+              వార్త చదవండి →
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

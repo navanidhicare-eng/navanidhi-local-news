@@ -140,6 +140,8 @@ export const createAdSchema = z.object({
       "anniversary",
       "condolence",
       "special",
+      "popup_daily",
+      "popup_always",
       "standard",
       "slider",
       "detail",
