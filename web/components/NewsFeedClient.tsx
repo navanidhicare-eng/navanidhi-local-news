@@ -1377,14 +1377,15 @@ export default function NewsFeedClient({
       ]);
       if (!adImg || adImg.width <= 0 || adImg.height <= 0) return null;
 
-      const W = 840;
-      const pad = 20;
-      const maxImgW = W - pad * 2;
-      const scale = Math.min(maxImgW / adImg.width, 960 / adImg.height);
+      const maxW = 840;
+      const maxH = 1600;
+      const scale = Math.min(maxW / adImg.width, maxH / adImg.height);
       const drawW = Math.round(adImg.width * scale);
       const drawH = Math.round(adImg.height * scale);
-      const footerH = 74;
-      const H = pad + drawH + 14 + footerH + pad;
+      const W = drawW;
+      const footerH = 72;
+      const padX = Math.max(16, Math.round(W * 0.03));
+      const H = drawH + footerH;
 
       const canvas = document.createElement("canvas");
       canvas.width = W;
@@ -1394,26 +1395,24 @@ export default function NewsFeedClient({
 
       ctx.fillStyle = "#fffaf0";
       ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = "#e5d5b5";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
 
-      const ix = Math.round((W - drawW) / 2);
-      ctx.drawImage(adImg, ix, pad, drawW, drawH);
+      // Draw poster edge-to-edge with zero white side bars
+      ctx.drawImage(adImg, 0, 0, drawW, drawH);
 
-      const fy = pad + drawH + 14;
+      const fy = drawH;
       ctx.fillStyle = "#e7e2d8";
-      ctx.fillRect(pad, fy, W - pad * 2, 2);
+      ctx.fillRect(0, fy, W, 2);
 
       if (logoImg && logoImg.height > 0) {
-        const lh = 46;
+        const lh = Math.min(44, Math.round(W * 0.075));
         const lw = Math.round((logoImg.width * lh) / logoImg.height);
-        ctx.drawImage(logoImg, pad, fy + 14, lw, lh);
+        ctx.drawImage(logoImg, padX, fy + Math.round((footerH - lh) / 2), lw, lh);
       }
       ctx.fillStyle = "#57534e";
-      ctx.font = '700 20px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif';
+      const fontSize = Math.max(16, Math.min(20, Math.round(W * 0.028)));
+      ctx.font = `700 ${fontSize}px "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif`;
       ctx.textAlign = "right";
-      ctx.fillText("news.navanidhi.org", W - pad, fy + 44);
+      ctx.fillText("news.navanidhi.org", W - padX, fy + Math.round(footerH / 2 + fontSize * 0.35));
 
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob((b) => resolve(b), "image/png")
