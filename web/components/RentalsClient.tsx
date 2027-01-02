@@ -34,6 +34,7 @@ export default function RentalsClient({
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedMandal, setSelectedMandal] = useState("All");
   const [search, setSearch] = useState("");
+  const [activeRental, setActiveRental] = useState<RentalItem | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -167,51 +168,60 @@ export default function RentalsClient({
               return (
                 <article
                   key={item.id}
-                  className="rounded-2xl bg-white border border-[#e7e2d8] overflow-hidden shadow-xs flex flex-col"
+                  onClick={() => setActiveRental(item)}
+                  className="rounded-2xl bg-white border border-[#e7e2d8] p-3 shadow-xs flex flex-col gap-2.5 cursor-pointer hover:border-[#d6c9b4] transition-colors"
                 >
-                  {item.imageUrl && (
-                    <div className="w-full bg-[#f4efe6] max-h-56 overflow-hidden">
-                      <img
-                        src={item.imageUrl}
-                        alt={item.title}
-                        className="w-full h-full max-h-56 object-cover"
-                      />
-                    </div>
-                  )}
-                  <div className="p-3.5 flex flex-col gap-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h2 className="text-base font-extrabold text-[#111827] leading-snug">
+                  <div className="flex items-start gap-3">
+                    {item.imageUrl && (
+                      <div className="w-[104px] h-[104px] rounded-xl bg-[#f8f5ef] border border-[#ece6db] overflow-hidden shrink-0 flex items-center justify-center p-1">
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          className="max-w-full max-h-full object-contain"
+                        />
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0 flex flex-col gap-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <h2 className="text-[14px] sm:text-[15px] font-extrabold text-[#111827] leading-snug line-clamp-2">
                           {item.title}
                         </h2>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className="px-2 py-0.5 rounded-full bg-[#ffedd5] text-[#9a3412] font-bold">
-                            {item.categoryName}
-                          </span>
-                        </div>
+                        {item.rentAmount && (
+                          <div className="px-2 py-0.5 rounded-lg bg-[#dcfce7] text-[#14532d] text-[11px] font-extrabold whitespace-nowrap shrink-0">
+                            {item.rentAmount}
+                          </div>
+                        )}
                       </div>
-                      {item.rentAmount && (
-                        <div className="px-2.5 py-1 rounded-xl bg-[#dcfce7] text-[#14532d] text-xs font-extrabold whitespace-nowrap shrink-0">
-                          {item.rentAmount}
-                        </div>
-                      )}
-                    </div>
 
-                    <div className="text-xs text-[#475569] flex flex-col gap-1">
-                      <div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                        <span className="px-2 py-0.5 rounded-full bg-[#ffedd5] text-[#9a3412] font-bold">
+                          {item.categoryName}
+                        </span>
+                      </div>
+
+                      <div className="text-[11px] text-[#475569] truncate">
                         📍 <strong>{item.villageArea}</strong>
                         {item.mandal ? `, ${item.mandal}` : ""}
                         {item.ownerName ? ` • ${item.ownerName}` : ""}
                       </div>
+
                       {item.description && (
-                        <div className="text-[#64748b]">{item.description}</div>
+                        <p className="text-[11px] text-[#64748b] leading-snug line-clamp-2">
+                          {item.description}
+                        </p>
                       )}
                     </div>
+                  </div>
 
-                    <div className="flex items-center justify-end gap-2 pt-1">
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#f1ece2]">
+                    <span className="text-[10px] font-semibold text-[#9a3412]">
+                      పూర్తి వివరాలకు క్లిక్ చేయండి →
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
                       <a
                         href={`tel:${cleanPhone}`}
-                        className="px-3.5 py-1.5 rounded-full bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-[11px] font-bold shadow-xs"
+                        onClick={(e) => e.stopPropagation()}
+                        className="px-3 py-1 rounded-full bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-[11px] font-bold shadow-xs"
                       >
                         📞 Call Now
                       </a>
@@ -219,7 +229,8 @@ export default function RentalsClient({
                         href={`https://wa.me/${waPhone}?text=${waMsg}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3.5 py-1.5 rounded-full bg-[#16a34a] hover:bg-[#15803d] text-white text-[11px] font-bold shadow-xs"
+                        onClick={(e) => e.stopPropagation()}
+                        className="px-3 py-1 rounded-full bg-[#16a34a] hover:bg-[#15803d] text-white text-[11px] font-bold shadow-xs"
                       >
                         WhatsApp
                       </a>
@@ -231,6 +242,97 @@ export default function RentalsClient({
           </div>
         )}
       </main>
+
+      {activeRental && (() => {
+        const cleanPhone = activeRental.phone.replace(/\D/g, "");
+        const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+        const waMsg = encodeURIComponent(
+          `నమస్కారం, నవనిధి లోకల్ న్యూస్‌లో చూసిన "${activeRental.title}" (${activeRental.categoryName}) అద్దె వివరాలు తెలుసుకోవాలి.`
+        );
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setActiveRental(null)}
+          >
+            <div
+              className="relative w-full max-w-md max-h-[90dvh] rounded-2xl bg-white overflow-hidden shadow-2xl flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setActiveRental(null)}
+                aria-label="Close details"
+                className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-black/65 hover:bg-black/80 text-white text-sm font-bold flex items-center justify-center cursor-pointer"
+              >
+                ✕
+              </button>
+
+              <div className="overflow-y-auto flex-1">
+                {activeRental.imageUrl && (
+                  <div className="w-full bg-[#f8f5ef] border-b border-[#ece6db] flex items-center justify-center p-2">
+                    <img
+                      src={activeRental.imageUrl}
+                      alt={activeRental.title}
+                      className="w-full max-h-[52dvh] object-contain rounded-lg"
+                    />
+                  </div>
+                )}
+
+                <div className="p-4 flex flex-col gap-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="text-base font-extrabold text-[#111827] leading-snug">
+                      {activeRental.title}
+                    </h2>
+                    {activeRental.rentAmount && (
+                      <span className="px-2.5 py-1 rounded-xl bg-[#dcfce7] text-[#14532d] text-xs font-extrabold whitespace-nowrap shrink-0">
+                        {activeRental.rentAmount}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#ffedd5] text-[#9a3412] font-bold">
+                      {activeRental.categoryName}
+                    </span>
+                    <span className="text-[#475569]">
+                      📍 <strong>{activeRental.villageArea}</strong>
+                      {activeRental.mandal ? `, ${activeRental.mandal}` : ""}
+                      {activeRental.ownerName ? ` • ${activeRental.ownerName}` : ""}
+                    </span>
+                  </div>
+
+                  {activeRental.description ? (
+                    <p className="text-sm text-[#334155] leading-relaxed whitespace-pre-line pt-2 border-t border-[#f1ece2]">
+                      {activeRental.description}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-[#94a3b8] pt-2 border-t border-[#f1ece2]">
+                      అదనపు వివరాలు అందుబాటులో లేవు.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-3 bg-[#faf8f4] border-t border-[#e7e2d8] flex items-center gap-2.5 shrink-0">
+                <a
+                  href={`tel:${cleanPhone}`}
+                  className="flex-1 text-center py-2.5 rounded-full bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-xs font-bold shadow-xs"
+                >
+                  📞 Call Now
+                </a>
+                <a
+                  href={`https://wa.me/${waPhone}?text=${waMsg}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 text-center py-2.5 rounded-full bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold shadow-xs"
+                >
+                  WhatsApp
+                </a>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
