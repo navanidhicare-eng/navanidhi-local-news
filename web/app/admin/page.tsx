@@ -3203,7 +3203,7 @@ export default function AdminDashboardPage() {
           )}
 
           {tab === "services" && (
-            <AdminDirectoryTab api={api} mandals={mandals} />
+            <AdminDirectoryTab api={api} mandals={mandals} uploadImage={uploadAdImage} />
           )}
 
           {tab === "jobs" && (

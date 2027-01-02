@@ -18,6 +18,7 @@ interface ListingItem {
   mandal: string;
   villageArea: string;
   timings: string;
+  imageUrl?: string;
   description: string;
 }
 
@@ -33,6 +34,7 @@ export default function DirectoryClient({
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedMandal, setSelectedMandal] = useState("All");
   const [search, setSearch] = useState("");
+  const [activeListing, setActiveListing] = useState<ListingItem | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -166,14 +168,25 @@ export default function DirectoryClient({
               return (
                 <article
                   key={item.id}
-                  className="rounded-2xl bg-white border border-[#e7e2d8] p-3.5 shadow-xs flex flex-col gap-2"
+                  onClick={() => setActiveListing(item)}
+                  className="rounded-2xl bg-white border border-[#e7e2d8] p-3 shadow-xs flex flex-col gap-2.5 cursor-pointer hover:border-[#d6c9b4] transition-colors"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h2 className="text-base font-extrabold text-[#111827] leading-snug">
+                  <div className="flex items-start gap-3">
+                    {item.imageUrl && (
+                      <div className="w-[104px] h-[104px] rounded-xl bg-[#f8f5ef] border border-[#ece6db] overflow-hidden shrink-0 flex items-center justify-center p-1">
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="max-w-full max-h-full object-contain"
+                        />
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0 flex flex-col gap-1">
+                      <h2 className="text-[14px] sm:text-[15px] font-extrabold text-[#111827] leading-snug line-clamp-2">
                         {item.name}
                       </h2>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                         <span className="px-2 py-0.5 rounded-full bg-[#dcfce7] text-[#14532d] font-bold">
                           {item.categoryName}
                         </span>
@@ -183,35 +196,43 @@ export default function DirectoryClient({
                           </span>
                         )}
                       </div>
+
+                      <div className="text-[11px] text-[#475569] truncate">
+                        📍 <strong>{item.villageArea}</strong>
+                        {item.mandal ? `, ${item.mandal}` : ""}
+                        {item.ownerName ? ` • ${item.ownerName}` : ""}
+                      </div>
+
+                      {item.description && (
+                        <p className="text-[11px] text-[#64748b] leading-snug line-clamp-2">
+                          {item.description}
+                        </p>
+                      )}
                     </div>
                   </div>
 
-                  <div className="text-xs text-[#475569] flex flex-col gap-1">
-                    <div>
-                      📍 <strong>{item.villageArea}</strong>
-                      {item.mandal ? `, ${item.mandal}` : ""}
-                      {item.ownerName ? ` • ${item.ownerName}` : ""}
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#f1ece2]">
+                    <span className="text-[10px] font-semibold text-[#065f46]">
+                      పూర్తి వివరాలకు క్లిక్ చేయండి →
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={`tel:${cleanPhone}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="px-3 py-1 rounded-full bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-[11px] font-bold shadow-xs"
+                      >
+                        📞 Call Now
+                      </a>
+                      <a
+                        href={`https://wa.me/${waPhone}?text=${waMsg}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="px-3 py-1 rounded-full bg-[#16a34a] hover:bg-[#15803d] text-white text-[11px] font-bold shadow-xs"
+                      >
+                        WhatsApp
+                      </a>
                     </div>
-                    {item.description && (
-                      <div className="text-[#64748b]">{item.description}</div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-1">
-                    <a
-                      href={`tel:${cleanPhone}`}
-                      className="px-3.5 py-1.5 rounded-full bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-[11px] font-bold shadow-xs"
-                    >
-                      📞 Call Now
-                    </a>
-                    <a
-                      href={`https://wa.me/${waPhone}?text=${waMsg}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3.5 py-1.5 rounded-full bg-[#16a34a] hover:bg-[#15803d] text-white text-[11px] font-bold shadow-xs"
-                    >
-                      WhatsApp
-                    </a>
                   </div>
                 </article>
               );
@@ -219,6 +240,96 @@ export default function DirectoryClient({
           </div>
         )}
       </main>
+
+      {activeListing && (() => {
+        const cleanPhone = activeListing.phone.replace(/\D/g, "");
+        const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+        const waMsg = encodeURIComponent(
+          `నమస్కారం, నవనిధి లోకల్ న్యూస్ ద్వారా మీ సర్వీస్ "${activeListing.name}" (${activeListing.categoryName}) వివరాలు చూశాను.`
+        );
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setActiveListing(null)}
+          >
+            <div
+              className="relative w-full max-w-md max-h-[90dvh] rounded-2xl bg-white overflow-hidden shadow-2xl flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setActiveListing(null)}
+                aria-label="Close details"
+                className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-black/65 hover:bg-black/80 text-white text-sm font-bold flex items-center justify-center cursor-pointer"
+              >
+                ✕
+              </button>
+
+              <div className="overflow-y-auto flex-1">
+                {activeListing.imageUrl && (
+                  <div className="w-full bg-[#f8f5ef] border-b border-[#ece6db] flex items-center justify-center p-2">
+                    <img
+                      src={activeListing.imageUrl}
+                      alt={activeListing.name}
+                      className="w-full max-h-[52dvh] object-contain rounded-lg"
+                    />
+                  </div>
+                )}
+
+                <div className="p-4 flex flex-col gap-2.5">
+                  <h2 className="text-base font-extrabold text-[#111827] leading-snug">
+                    {activeListing.name}
+                  </h2>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#dcfce7] text-[#14532d] font-bold">
+                      {activeListing.categoryName}
+                    </span>
+                    {activeListing.timings && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#f1f5f9] text-[#334155] font-semibold">
+                        🕒 {activeListing.timings}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="text-xs text-[#475569]">
+                    📍 <strong>{activeListing.villageArea}</strong>
+                    {activeListing.mandal ? `, ${activeListing.mandal}` : ""}
+                    {activeListing.ownerName ? ` • ${activeListing.ownerName}` : ""}
+                  </div>
+
+                  {activeListing.description ? (
+                    <p className="text-sm text-[#334155] leading-relaxed whitespace-pre-line pt-2 border-t border-[#f1ece2]">
+                      {activeListing.description}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-[#94a3b8] pt-2 border-t border-[#f1ece2]">
+                      అదనపు వివరాలు అందుబాటులో లేవు.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-3 bg-[#faf8f4] border-t border-[#e7e2d8] flex items-center gap-2.5 shrink-0">
+                <a
+                  href={`tel:${cleanPhone}`}
+                  className="flex-1 text-center py-2.5 rounded-full bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-xs font-bold shadow-xs"
+                >
+                  📞 Call Now
+                </a>
+                <a
+                  href={`https://wa.me/${waPhone}?text=${waMsg}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 text-center py-2.5 rounded-full bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold shadow-xs"
+                >
+                  WhatsApp
+                </a>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

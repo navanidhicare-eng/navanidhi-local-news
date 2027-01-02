@@ -10,7 +10,7 @@ import {
   redisGetVersion,
   redisSetJson,
 } from "../services/redis";
-import { sanitizeText } from "../utils/validation";
+import { isSafeHttpImageUrl, sanitizeText } from "../utils/validation";
 
 export const directoryRoutes = new Hono();
 
@@ -32,6 +32,7 @@ export interface BusinessListingRow {
   mandal: string;
   villageArea: string;
   timings: string;
+  imageUrl: string;
   description: string;
   status: "PENDING" | "ACTIVE" | "PAUSED";
   expireAt: string | null;
@@ -61,6 +62,7 @@ function mapListing(r: Record<string, unknown>): BusinessListingRow {
     mandal: String(r.mandal || ""),
     villageArea: String(r.village_area || ""),
     timings: String(r.timings || ""),
+    imageUrl: String(r.image_url || ""),
     description: String(r.description || ""),
     status,
     expireAt: r.expire_at ? new Date(String(r.expire_at)).toISOString() : null,
@@ -87,6 +89,12 @@ const joinListingSchema = z.object({
   mandal: z.string().trim().min(2, "మండలం ఎంచుకోండి").max(80),
   villageArea: z.string().trim().min(2, "ఊరు / ఏరియా నమోదు చేయండి").max(120),
   timings: z.string().trim().max(60).optional(),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(600)
+    .refine((v) => !v || isSafeHttpImageUrl(v), "Invalid image URL")
+    .optional(),
   description: z.string().trim().max(320).optional(),
 });
 
@@ -113,7 +121,7 @@ function resolveExpiryDate(
 }
 
 const COLS =
-  "id, name, owner_name, phone, category_name, mandal, village_area, timings, description, status, expire_at, created_at";
+  "id, name, owner_name, phone, category_name, mandal, village_area, timings, image_url, description, status, expire_at, created_at";
 
 // === PUBLIC ENDPOINTS ===
 
@@ -191,8 +199,8 @@ directoryRoutes.post(
     const phone = d.phone.length === 12 && d.phone.startsWith("91") ? d.phone.slice(2) : d.phone;
 
     await pool.query(
-      `INSERT INTO business_listings (id, name, owner_name, phone, category_name, mandal, village_area, timings, description, status, expire_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING', NULL)`,
+      `INSERT INTO business_listings (id, name, owner_name, phone, category_name, mandal, village_area, timings, image_url, description, status, expire_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'PENDING', NULL)`,
       [
         id,
         sanitizeText(d.name, 100),
@@ -202,6 +210,7 @@ directoryRoutes.post(
         sanitizeText(d.mandal, 80),
         sanitizeText(d.villageArea, 120),
         sanitizeText(d.timings || "", 60),
+        (d.imageUrl || "").trim(),
         sanitizeText(d.description || "", 320),
       ]
     );
@@ -312,8 +321,8 @@ directoryRoutes.post("/admin/directory", async (c) => {
   const id = `biz_${randomUUID().slice(0, 12)}`;
   const phone = d.phone.length === 12 && d.phone.startsWith("91") ? d.phone.slice(2) : d.phone;
   const { rows } = await pool.query(
-    `INSERT INTO business_listings (id, name, owner_name, phone, category_name, mandal, village_area, timings, description, status, expire_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    `INSERT INTO business_listings (id, name, owner_name, phone, category_name, mandal, village_area, timings, image_url, description, status, expire_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      RETURNING ${COLS}`,
     [
       id,
@@ -324,6 +333,7 @@ directoryRoutes.post("/admin/directory", async (c) => {
       sanitizeText(d.mandal, 80),
       sanitizeText(d.villageArea, 120),
       sanitizeText(d.timings || "", 60),
+      (d.imageUrl || "").trim(),
       sanitizeText(d.description || "", 320),
       d.status || "ACTIVE",
       expireAt,
@@ -349,6 +359,7 @@ directoryRoutes.patch("/admin/directory/:id", async (c) => {
     mandal?: string;
     villageArea?: string;
     timings?: string;
+    imageUrl?: string;
     description?: string;
     durationDays?: number | null;
     expireAt?: string | null;
@@ -381,6 +392,7 @@ directoryRoutes.patch("/admin/directory/:id", async (c) => {
     body.mandal !== undefined ||
     body.villageArea !== undefined ||
     body.timings !== undefined ||
+    body.imageUrl !== undefined ||
     body.description !== undefined ||
     body.durationDays !== undefined ||
     body.expireAt !== undefined
@@ -393,6 +405,7 @@ directoryRoutes.patch("/admin/directory/:id", async (c) => {
       mandal: body.mandal,
       villageArea: body.villageArea,
       timings: body.timings,
+      imageUrl: body.imageUrl,
       description: body.description,
       status: body.status,
       durationDays: body.durationDays,
@@ -412,9 +425,9 @@ directoryRoutes.patch("/admin/directory/:id", async (c) => {
     const res = await pool.query(
       `UPDATE business_listings
        SET name = $1, owner_name = $2, phone = $3, category_name = $4,
-           mandal = $5, village_area = $6, timings = $7, description = $8,
-           status = COALESCE($9, status), expire_at = $10
-       WHERE id = $11
+           mandal = $5, village_area = $6, timings = $7, image_url = $8, description = $9,
+           status = COALESCE($10, status), expire_at = $11
+       WHERE id = $12
        RETURNING ${COLS}`,
       [
         sanitizeText(d.name, 100),
@@ -424,6 +437,7 @@ directoryRoutes.patch("/admin/directory/:id", async (c) => {
         sanitizeText(d.mandal, 80),
         sanitizeText(d.villageArea, 120),
         sanitizeText(d.timings || "", 60),
+        (d.imageUrl || "").trim(),
         sanitizeText(d.description || "", 320),
         d.status || null,
         expireAt,

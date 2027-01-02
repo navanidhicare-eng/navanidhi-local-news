@@ -18,7 +18,7 @@ export default async function ServicesDirectoryPage() {
        ORDER BY sort_order ASC, name ASC`
     ),
     pool.query(
-      `SELECT id, name, owner_name, phone, category_name, mandal, village_area, timings, description
+      `SELECT id, name, owner_name, phone, category_name, mandal, village_area, timings, image_url, description
        FROM business_listings
        WHERE status = 'ACTIVE' AND (expire_at IS NULL OR expire_at > NOW())
        ORDER BY created_at DESC
@@ -42,6 +42,7 @@ export default async function ServicesDirectoryPage() {
     mandal: String(r.mandal || ""),
     villageArea: String(r.village_area || ""),
     timings: String(r.timings || ""),
+    imageUrl: String(r.image_url || ""),
     description: String(r.description || ""),
   }));
 

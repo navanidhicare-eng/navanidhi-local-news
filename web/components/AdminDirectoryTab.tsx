@@ -19,6 +19,7 @@ interface ListingItem {
   mandal: string;
   villageArea: string;
   timings: string;
+  imageUrl?: string;
   description: string;
   status: "PENDING" | "ACTIVE" | "PAUSED";
   expireAt: string | null;
@@ -31,9 +32,11 @@ const inputClass =
 export default function AdminDirectoryTab({
   api,
   mandals,
+  uploadImage,
 }: {
   api: (path: string, opts?: RequestInit) => Promise<any>;
   mandals: string[];
+  uploadImage: (file: File) => Promise<string>;
 }) {
   const [categories, setCategories] = useState<BusinessCategory[]>([]);
   const [listings, setListings] = useState<ListingItem[]>([]);
@@ -53,6 +56,8 @@ export default function AdminDirectoryTab({
   const [mandal, setMandal] = useState(mandals[0] || "");
   const [villageArea, setVillageArea] = useState("");
   const [timings, setTimings] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<"ACTIVE" | "PAUSED" | "PENDING">("ACTIVE");
   const [durationMode, setDurationMode] = useState<"none" | "days" | "date">("days");
@@ -91,6 +96,8 @@ export default function AdminDirectoryTab({
     setMandal(mandals[0] || "");
     setVillageArea("");
     setTimings("");
+    setImageUrl("");
+    setImageFile(null);
     setDescription("");
     setStatus("ACTIVE");
     setDurationMode("days");
@@ -107,6 +114,8 @@ export default function AdminDirectoryTab({
     setMandal(l.mandal);
     setVillageArea(l.villageArea);
     setTimings(l.timings);
+    setImageUrl(l.imageUrl || "");
+    setImageFile(null);
     setDescription(l.description);
     setStatus(l.status);
     if (l.expireAt) {
@@ -157,20 +166,22 @@ export default function AdminDirectoryTab({
       setMsg("Please pick an expiry date.");
       return;
     }
-    const payload = {
-      name: name.trim(),
-      ownerName: ownerName.trim(),
-      phone: phone.trim(),
-      categoryName,
-      mandal,
-      villageArea: villageArea.trim(),
-      timings: timings.trim(),
-      description: description.trim(),
-      status,
-      durationDays: durationMode === "days" ? durationDays : null,
-      expireAt: durationMode === "date" ? endDate : null,
-    };
     try {
+      const finalImageUrl = imageFile ? await uploadImage(imageFile) : imageUrl.trim();
+      const payload = {
+        name: name.trim(),
+        ownerName: ownerName.trim(),
+        phone: phone.trim(),
+        categoryName,
+        mandal,
+        villageArea: villageArea.trim(),
+        timings: timings.trim(),
+        imageUrl: finalImageUrl,
+        description: description.trim(),
+        status,
+        durationDays: durationMode === "days" ? durationDays : null,
+        expireAt: durationMode === "date" ? endDate : null,
+      };
       if (editingId) {
         await api(`/admin/directory/${editingId}`, {
           method: "PATCH",
@@ -325,6 +336,24 @@ export default function AdminDirectoryTab({
               placeholder="Timings (e.g., 9 AM - 9 PM)"
               className={inputClass}
             />
+            <div className="flex flex-col gap-2">
+              <label className="text-xs font-medium text-neutral-300">
+                Photo Upload (optional)
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setImageFile(e.target.files?.[0] || null)}
+                className="w-full text-xs text-neutral-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border file:border-[#3b3b3b] file:bg-[#2a2a2a] file:text-xs file:font-semibold file:text-white hover:file:bg-[#333333] cursor-pointer"
+              />
+              <input
+                type="url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="Or paste image URL (optional)"
+                className={inputClass}
+              />
+            </div>
             <textarea
               rows={2}
               value={description}

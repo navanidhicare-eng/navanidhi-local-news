@@ -23,6 +23,7 @@ export default function DirectoryJoinClient({
   const [mandal, setMandal] = useState(mandals[0] || "");
   const [villageArea, setVillageArea] = useState("");
   const [timings, setTimings] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -44,6 +45,7 @@ export default function DirectoryJoinClient({
           mandal,
           villageArea,
           timings,
+          imageUrl,
           description,
         }),
       });
@@ -223,6 +225,19 @@ export default function DirectoryJoinClient({
                 value={timings}
                 onChange={(e) => setTimings(e.target.value)}
                 placeholder="ఉదా: 9 AM - 9 PM / 24 గంటలు"
+                className="w-full rounded-xl border border-[#d6d3d1] px-3.5 py-2.5 text-sm outline-none focus:border-[#c62828]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#334155] mb-1">
+                ఫోటో లింక్ / URL (ఐచ్ఛికం)
+              </label>
+              <input
+                type="url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://..."
                 className="w-full rounded-xl border border-[#d6d3d1] px-3.5 py-2.5 text-sm outline-none focus:border-[#c62828]"
               />
             </div>
