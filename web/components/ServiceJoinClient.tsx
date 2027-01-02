@@ -22,6 +22,7 @@ export default function ServiceJoinClient({
   const [mandal, setMandal] = useState(mandals[0] || "");
   const [villageArea, setVillageArea] = useState("");
   const [experience, setExperience] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -42,6 +43,7 @@ export default function ServiceJoinClient({
           mandal,
           villageArea,
           experience,
+          imageUrl,
           notes,
         }),
       });
@@ -207,6 +209,19 @@ export default function ServiceJoinClient({
                 value={experience}
                 onChange={(e) => setExperience(e.target.value)}
                 placeholder="ఉదా: 5 సంవత్సరాలు"
+                className="w-full rounded-xl border border-[#d6d3d1] px-3.5 py-2.5 text-sm outline-none focus:border-[#c62828]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#334155] mb-1">
+                ఫోటో లింక్ / URL (ఐచ్ఛికం)
+              </label>
+              <input
+                type="url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://..."
                 className="w-full rounded-xl border border-[#d6d3d1] px-3.5 py-2.5 text-sm outline-none focus:border-[#c62828]"
               />
             </div>

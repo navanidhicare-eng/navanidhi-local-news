@@ -18,6 +18,7 @@ interface TechnicianItem {
   mandal: string;
   villageArea: string;
   experience: string;
+  imageUrl?: string;
   notes: string;
   status: "PENDING" | "ACTIVE" | "PAUSED";
   expireAt: string | null;
@@ -30,9 +31,11 @@ const inputClass =
 export default function AdminTechniciansTab({
   api,
   mandals,
+  uploadImage,
 }: {
   api: (path: string, opts?: RequestInit) => Promise<any>;
   mandals: string[];
+  uploadImage: (file: File) => Promise<string>;
 }) {
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [technicians, setTechnicians] = useState<TechnicianItem[]>([]);
@@ -51,6 +54,8 @@ export default function AdminTechniciansTab({
   const [mandal, setMandal] = useState(mandals[0] || "");
   const [villageArea, setVillageArea] = useState("");
   const [experience, setExperience] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState<"ACTIVE" | "PAUSED" | "PENDING">("ACTIVE");
   const [durationMode, setDurationMode] = useState<"none" | "days" | "date">("days");
@@ -88,6 +93,8 @@ export default function AdminTechniciansTab({
     setMandal(mandals[0] || "");
     setVillageArea("");
     setExperience("");
+    setImageUrl("");
+    setImageFile(null);
     setNotes("");
     setStatus("ACTIVE");
     setDurationMode("days");
@@ -103,6 +110,8 @@ export default function AdminTechniciansTab({
     setMandal(t.mandal);
     setVillageArea(t.villageArea);
     setExperience(t.experience);
+    setImageUrl(t.imageUrl || "");
+    setImageFile(null);
     setNotes(t.notes);
     setStatus(t.status);
     if (t.expireAt) {
@@ -153,19 +162,21 @@ export default function AdminTechniciansTab({
       setMsg("Please pick an expiry date.");
       return;
     }
-    const payload = {
-      name: name.trim(),
-      phone: phone.trim(),
-      categoryName,
-      mandal,
-      villageArea: villageArea.trim(),
-      experience: experience.trim(),
-      notes: notes.trim(),
-      status,
-      durationDays: durationMode === "days" ? durationDays : null,
-      expireAt: durationMode === "date" ? endDate : null,
-    };
     try {
+      const finalImageUrl = imageFile ? await uploadImage(imageFile) : imageUrl.trim();
+      const payload = {
+        name: name.trim(),
+        phone: phone.trim(),
+        categoryName,
+        mandal,
+        villageArea: villageArea.trim(),
+        experience: experience.trim(),
+        imageUrl: finalImageUrl,
+        notes: notes.trim(),
+        status,
+        durationDays: durationMode === "days" ? durationDays : null,
+        expireAt: durationMode === "date" ? endDate : null,
+      };
       if (editingId) {
         await api(`/admin/technicians/${editingId}`, {
           method: "PATCH",
@@ -315,6 +326,24 @@ export default function AdminTechniciansTab({
               placeholder="Experience (e.g., 5 yrs)"
               className={inputClass}
             />
+            <div className="flex flex-col gap-2">
+              <label className="text-xs font-medium text-neutral-300">
+                Photo Upload (optional)
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setImageFile(e.target.files?.[0] || null)}
+                className="w-full text-xs text-neutral-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border file:border-[#3b3b3b] file:bg-[#2a2a2a] file:text-xs file:font-semibold file:text-white hover:file:bg-[#333333] cursor-pointer"
+              />
+              <input
+                type="url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="Or paste image URL (optional)"
+                className={inputClass}
+              />
+            </div>
             <textarea
               rows={2}
               value={notes}

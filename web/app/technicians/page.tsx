@@ -18,7 +18,7 @@ export default async function TechniciansPage() {
        ORDER BY sort_order ASC, name ASC`
     ),
     pool.query(
-      `SELECT id, name, phone, category_name, mandal, village_area, experience, notes, status, expire_at, created_at
+      `SELECT id, name, phone, category_name, mandal, village_area, experience, image_url, notes, status, expire_at, created_at
        FROM technicians
        WHERE status = 'ACTIVE' AND (expire_at IS NULL OR expire_at > NOW())
        ORDER BY created_at DESC
@@ -41,6 +41,7 @@ export default async function TechniciansPage() {
     mandal: String(r.mandal || ""),
     villageArea: String(r.village_area || ""),
     experience: String(r.experience || ""),
+    imageUrl: String(r.image_url || ""),
     notes: String(r.notes || ""),
   }));
 

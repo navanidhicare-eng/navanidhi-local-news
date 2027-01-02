@@ -3199,7 +3199,7 @@ export default function AdminDashboardPage() {
           )}
 
           {tab === "technicians" && (
-            <AdminTechniciansTab api={api} mandals={mandals} />
+            <AdminTechniciansTab api={api} mandals={mandals} uploadImage={uploadAdImage} />
           )}
 
           {tab === "services" && (

@@ -10,7 +10,7 @@ import {
   redisGetVersion,
   redisSetJson,
 } from "../services/redis";
-import { sanitizeText } from "../utils/validation";
+import { isSafeHttpImageUrl, sanitizeText } from "../utils/validation";
 
 export const servicesRoutes = new Hono();
 
@@ -31,6 +31,7 @@ export interface TechnicianRow {
   mandal: string;
   villageArea: string;
   experience: string;
+  imageUrl: string;
   notes: string;
   status: "PENDING" | "ACTIVE" | "PAUSED";
   expireAt: string | null;
@@ -59,6 +60,7 @@ function mapTechnician(r: Record<string, unknown>): TechnicianRow {
     mandal: String(r.mandal || ""),
     villageArea: String(r.village_area || ""),
     experience: String(r.experience || ""),
+    imageUrl: String(r.image_url || ""),
     notes: String(r.notes || ""),
     status,
     expireAt: r.expire_at ? new Date(String(r.expire_at)).toISOString() : null,
@@ -84,6 +86,12 @@ const joinTechnicianSchema = z.object({
   mandal: z.string().trim().min(2, "మండలం ఎంచుకోండి").max(80),
   villageArea: z.string().trim().min(2, "ఊరు / ఏరియా నమోదు చేయండి").max(120),
   experience: z.string().trim().max(40).optional(),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(600)
+    .refine((v) => !v || isSafeHttpImageUrl(v), "Invalid image URL")
+    .optional(),
   notes: z.string().trim().max(240).optional(),
 });
 
@@ -154,7 +162,7 @@ servicesRoutes.get("/services/technicians", async (c) => {
   }
 
   const { rows } = await pool.query(
-    `SELECT id, name, phone, category_name, mandal, village_area, experience, notes, status, expire_at, created_at
+    `SELECT id, name, phone, category_name, mandal, village_area, experience, image_url, notes, status, expire_at, created_at
      FROM technicians
      WHERE ${clauses.join(" AND ")}
      ORDER BY created_at DESC
@@ -185,8 +193,8 @@ servicesRoutes.post(
     const phone = d.phone.length === 12 && d.phone.startsWith("91") ? d.phone.slice(2) : d.phone;
 
     await pool.query(
-      `INSERT INTO technicians (id, name, phone, category_name, mandal, village_area, experience, notes, status, expire_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PENDING', NULL)`,
+      `INSERT INTO technicians (id, name, phone, category_name, mandal, village_area, experience, image_url, notes, status, expire_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING', NULL)`,
       [
         id,
         sanitizeText(d.name, 80),
@@ -195,6 +203,7 @@ servicesRoutes.post(
         sanitizeText(d.mandal, 80),
         sanitizeText(d.villageArea, 120),
         sanitizeText(d.experience || "", 40),
+        (d.imageUrl || "").trim(),
         sanitizeText(d.notes || "", 240),
       ]
     );
@@ -282,7 +291,7 @@ servicesRoutes.get("/admin/technicians", async (c) => {
   if (!adminUid) return c.json({ error: "Admin access required" }, 403);
 
   const { rows } = await pool.query(
-    `SELECT id, name, phone, category_name, mandal, village_area, experience, notes, status, expire_at, created_at
+    `SELECT id, name, phone, category_name, mandal, village_area, experience, image_url, notes, status, expire_at, created_at
      FROM technicians
      ORDER BY CASE status WHEN 'PENDING' THEN 0 WHEN 'ACTIVE' THEN 1 ELSE 2 END, created_at DESC`
   );
@@ -305,9 +314,9 @@ servicesRoutes.post("/admin/technicians", async (c) => {
   const id = `tech_${randomUUID().slice(0, 12)}`;
   const phone = d.phone.length === 12 && d.phone.startsWith("91") ? d.phone.slice(2) : d.phone;
   const { rows } = await pool.query(
-    `INSERT INTO technicians (id, name, phone, category_name, mandal, village_area, experience, notes, status, expire_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-     RETURNING id, name, phone, category_name, mandal, village_area, experience, notes, status, expire_at, created_at`,
+    `INSERT INTO technicians (id, name, phone, category_name, mandal, village_area, experience, image_url, notes, status, expire_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+     RETURNING id, name, phone, category_name, mandal, village_area, experience, image_url, notes, status, expire_at, created_at`,
     [
       id,
       sanitizeText(d.name, 80),
@@ -316,6 +325,7 @@ servicesRoutes.post("/admin/technicians", async (c) => {
       sanitizeText(d.mandal, 80),
       sanitizeText(d.villageArea, 120),
       sanitizeText(d.experience || "", 40),
+      (d.imageUrl || "").trim(),
       sanitizeText(d.notes || "", 240),
       d.status || "ACTIVE",
       expireAt,
@@ -340,6 +350,7 @@ servicesRoutes.patch("/admin/technicians/:id", async (c) => {
     mandal?: string;
     villageArea?: string;
     experience?: string;
+    imageUrl?: string;
     notes?: string;
     durationDays?: number | null;
     expireAt?: string | null;
@@ -349,7 +360,7 @@ servicesRoutes.patch("/admin/technicians/:id", async (c) => {
   if (body.clearExpiry) {
     const res = await pool.query(
       `UPDATE technicians SET expire_at = NULL, status = 'ACTIVE' WHERE id = $1
-       RETURNING id, name, phone, category_name, mandal, village_area, experience, notes, status, expire_at, created_at`,
+       RETURNING id, name, phone, category_name, mandal, village_area, experience, image_url, notes, status, expire_at, created_at`,
       [id]
     );
     rows = res.rows;
@@ -360,7 +371,7 @@ servicesRoutes.patch("/admin/technicians/:id", async (c) => {
        SET expire_at = GREATEST(COALESCE(expire_at, NOW()), NOW()) + ($1 || ' days')::INTERVAL,
            status = 'ACTIVE'
        WHERE id = $2
-       RETURNING id, name, phone, category_name, mandal, village_area, experience, notes, status, expire_at, created_at`,
+       RETURNING id, name, phone, category_name, mandal, village_area, experience, image_url, notes, status, expire_at, created_at`,
       [days, id]
     );
     rows = res.rows;
@@ -371,6 +382,7 @@ servicesRoutes.patch("/admin/technicians/:id", async (c) => {
     body.mandal !== undefined ||
     body.villageArea !== undefined ||
     body.experience !== undefined ||
+    body.imageUrl !== undefined ||
     body.notes !== undefined ||
     body.durationDays !== undefined ||
     body.expireAt !== undefined
@@ -382,6 +394,7 @@ servicesRoutes.patch("/admin/technicians/:id", async (c) => {
       mandal: body.mandal,
       villageArea: body.villageArea,
       experience: body.experience,
+      imageUrl: body.imageUrl,
       notes: body.notes,
       status: body.status,
       durationDays: body.durationDays,
@@ -401,11 +414,11 @@ servicesRoutes.patch("/admin/technicians/:id", async (c) => {
     const res = await pool.query(
       `UPDATE technicians
        SET name = $1, phone = $2, category_name = $3, mandal = $4,
-           village_area = $5, experience = $6, notes = $7,
-           status = COALESCE($8, status),
-           expire_at = $9
-       WHERE id = $10
-       RETURNING id, name, phone, category_name, mandal, village_area, experience, notes, status, expire_at, created_at`,
+           village_area = $5, experience = $6, image_url = $7, notes = $8,
+           status = COALESCE($9, status),
+           expire_at = $10
+       WHERE id = $11
+       RETURNING id, name, phone, category_name, mandal, village_area, experience, image_url, notes, status, expire_at, created_at`,
       [
         sanitizeText(d.name, 80),
         phone,
@@ -413,6 +426,7 @@ servicesRoutes.patch("/admin/technicians/:id", async (c) => {
         sanitizeText(d.mandal, 80),
         sanitizeText(d.villageArea, 120),
         sanitizeText(d.experience || "", 40),
+        (d.imageUrl || "").trim(),
         sanitizeText(d.notes || "", 240),
         d.status || null,
         expireAt,
@@ -427,7 +441,7 @@ servicesRoutes.patch("/admin/technicians/:id", async (c) => {
         : "PAUSED";
     const res = await pool.query(
       `UPDATE technicians SET status = $1 WHERE id = $2
-       RETURNING id, name, phone, category_name, mandal, village_area, experience, notes, status, expire_at, created_at`,
+       RETURNING id, name, phone, category_name, mandal, village_area, experience, image_url, notes, status, expire_at, created_at`,
       [nextStatus, id]
     );
     rows = res.rows;
